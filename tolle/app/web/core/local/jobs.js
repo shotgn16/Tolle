@@ -121,7 +121,7 @@ export function get(id) {
 
 function subject(j) {
   const p = j.params || {};
-  for (const k of SUBJECT_KEYS) if (String(p[k] || '').trim()) return String(p[k]).trim().slice(0, 120);
+  for (const k of ['question', ...SUBJECT_KEYS]) if (String(p[k] || '').trim()) return String(p[k]).trim().slice(0, 120);
   if (p.study_id) return (db.get('studies', Number(p.study_id))?.title || '').slice(0, 120);
   if (p.thread_id) return (db.get('chat_threads', Number(p.thread_id))?.title || '').slice(0, 120);
   if (p.session_id) return (db.get('calling_sessions', Number(p.session_id))?.title || '').slice(0, 120);
@@ -132,6 +132,7 @@ function subject(j) {
 function link(j) {
   const r = j.result || {};
   const p = j.params || {};
+  if (j.kind === 'ask') { const sid = r.study_id || p.study_id; return sid ? `#/ask/${sid}` : ''; }
   if (r.thread_id || j.kind.startsWith('chat')) { const tid = r.thread_id || p.thread_id; return tid ? `#/chat/${tid}` : ''; }
   if (r.session_id || j.kind.startsWith('calling')) { const sid = r.session_id || p.session_id; return sid ? `#/calling/${sid}` : ''; }
   const sid = r.study_id || p.study_id;

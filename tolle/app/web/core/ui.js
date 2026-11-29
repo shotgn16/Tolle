@@ -191,7 +191,7 @@ export async function runWithProgress(container, kind, params, button) {
 // ---------- notes (user vs AI) ----------
 const TYPE_LABEL = {
   note: 'Your note', upload: 'Upload', analysis: 'Analysis', research: 'Research', insight: 'Insight',
-  plan: 'Study plan', transcription: 'Transcription',
+  plan: 'Study plan', transcription: 'Transcription', question: 'Question', answer: 'Answer',
 };
 
 export function noteCard(entry, { onChange } = {}) {
@@ -289,17 +289,17 @@ async function transcribe(f, btn, onChange) {
 }
 
 export function kindLabel(kind) {
-  return { notes: 'Study notes', passage: 'Passage study', insight: 'Insight', plan: 'Study plan' }[kind] || kind;
+  return { notes: 'Study notes', passage: 'Passage study', insight: 'Insight', plan: 'Study plan', question: 'Question' }[kind] || kind;
 }
 
-const KIND_ICON = { notes: 'notes', passage: 'research', insight: 'insights', plan: 'builder' };
+const KIND_ICON = { notes: 'notes', passage: 'research', insight: 'insights', plan: 'builder', question: 'ask' };
 
 export function studyList(items, emptyText) {
   return items.length ? h('div', { class: 'list' }, items.map(studyListItem)) : h('div', { class: 'empty' }, emptyText);
 }
 
 export function studyListItem(s) {
-  return h('a', { class: 'list-item', href: `#/study/${s.id}` },
+  return h('a', { class: 'list-item', href: s.kind === 'question' ? `#/ask/${s.id}` : `#/study/${s.id}` },
     h('span', { class: 'kind-ic' }, icon(KIND_ICON[s.kind] || 'notes', 17)),
     h('div', { class: 'grow' },
       h('div', { class: 't' }, s.title),

@@ -59,6 +59,7 @@ It can also install a free, private AI model for you (Ollama), or connect ChatGP
 | **Passage study** | Passages plus a word, sentence or topic, at the depth you choose (Introduction, Study, Preach / Teach, In-depth) and for the purpose you choose (personal, home group, preaching, teaching, youth, word study, one-to-one). |
 | **Insights** | A passage, a topic, or an area of life seen through Scripture. |
 | **Study builder** | Plans for a group, a person or a meeting: passage ideas, a timed format, leader's notes and questions. |
+| **Ask** | Ask anything about the Bible or life in your own words. Tolle finds the passages, reads the commentaries and answers with references. |
 | **Bible chat** | Talk about anything on your mind – worry, grief, decisions, faith – and get warm, honest answers with Bible references. |
 | **Calling** | A guided time of prayer, Scripture and reflection that listens to what you share and assumes nothing. |
 | **Reading tracker** | A Bible reader that logs your time and chapters, reminders, streaks, and time in the YouVersion app. |

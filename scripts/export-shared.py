@@ -35,6 +35,7 @@ def build() -> dict:
     from server.features.builder import prompts as builder
     from server.features.calling import prompts as calling
     from server.features.chat import prompts as chat
+    from server.features.ask import prompts as ask
     from server.features.insights import prompts as insights
     from server.features.research import prompts as research
 
@@ -65,6 +66,7 @@ def build() -> dict:
         "audiences": builder.AUDIENCES,
         "insight_modes": insights.INSIGHT_MODES,
         "chat_starters": chat.STARTERS,
+        "ask_depths": ask.DEPTHS,
     }
 
 

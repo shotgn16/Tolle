@@ -62,6 +62,24 @@ def test_full_flow():
         assert c.post(f"/api/ai/jobs/{cs['job']}/complete", json={"text": "Welcome"}, headers=H).json()["status"] == "done"
         assert c.get(f"/api/calling/{cs['id']}", headers=H).json()["messages"][0]["role"] == "ai"
 
+        # Ask: a question answered from Scripture, then a follow-up on the same thread
+        q = c.post("/api/ai/jobs", json={"kind": "ask", "question": "What does John 3:16 say about God's love?", "depth": "quick"}, headers=H).json()
+        job = _wait(c, q["id"])
+        prompt = job["client"]["messages"][-1]["content"]
+        assert "QUESTION: What does John 3:16 say about God's love?" in prompt and "Passages found for this question: John 3:16" in prompt
+        assert "## What the Bible says" in prompt and "250–450 words" in prompt
+        done = c.post(f"/api/ai/jobs/{q['id']}/complete", json={"text": "God loves the world. ## What the Bible says…"}, headers=H).json()
+        sid = done["result"]["study_id"]
+        thread = c.get(f"/api/studies/{sid}", headers=H).json()
+        assert thread["kind"] == "question" and [e["type"] for e in thread["entries"]] == ["question", "answer"]
+        f = c.post("/api/ai/jobs", json={"kind": "ask", "question": "And Romans 5:8?", "study_id": sid, "depth": "thorough"}, headers=H).json()
+        follow = _wait(c, f["id"])["client"]["messages"][-1]["content"]
+        assert "<EARLIER>" in follow and "God loves the world" in follow and "900–1,500 words" in follow
+        c.post(f"/api/ai/jobs/{f['id']}/complete", json={"text": "Yes – while we were still sinners…"}, headers=H)
+        assert len(c.get(f"/api/studies/{sid}", headers=H).json()["entries"]) == 4
+        t = {x["id"]: x for x in c.get("/api/ai/jobs", headers=H).json()}[q["id"]]
+        assert t["link"] == f"#/ask/{sid}" and t["subject"].startswith("What does John 3:16")
+
         # Bible chat: a conversation, with the guide's instructions, a reply, ask again, rename, delete
         ch = c.post("/api/chat", json={"content": "I'm anxious about work and can't sleep"}, headers=H).json()
         job = _wait(c, ch["job"])

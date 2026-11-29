@@ -11,6 +11,7 @@ export async function render(view) {
   const feats = activeFeatures();
   const widgets = feats.flatMap((f) => f.dashboard || []).sort((a, b) => (a.order || 50) - (b.order || 50));
   const tiles = feats.flatMap((f) => f.tiles || []);
+  const heroes = feats.flatMap((f) => f.hero || []).map((make) => make(d)).filter(Boolean);
   const [top, ...rest] = widgets.map((w) => w.render(d)).filter(Boolean);
 
   mount(view,
@@ -21,6 +22,7 @@ export async function render(view) {
       h('div', { class: 'grow' }, h('strong', {}, 'Choose an AI model to get started'),
         h('div', { class: 'muted' }, 'Studies, insights and the calling guide need an AI. Pick Ollama, a cloud service or an on-device model.')),
       icon('chevronRight', 18)) : null,
+    ...heroes,
     top?.el || top,
     tiles.length ? sectionTitle('Start something') : null,
     h('div', { class: 'grid tiles' }, tiles.map((t) =>

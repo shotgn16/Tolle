@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0
+
+**Ask anything**
+- New **Ask** screen, and an **Ask anything** box at the top of the home screen: ask any question about the
+  Bible or about life in your own words.
+- Tolle finds the passages that answer it (references you typed plus the AI's best passages), reads the
+  Bible text and commentaries, and answers with a short direct answer first, then what the Bible says, how
+  Christians have understood it, what it means for your life and passages to read.
+- **Quick answer** or **Thorough** (every source, more passages). Follow-up questions remember the thread.
+  Passages link to the Bible reader. "Talk it through in Bible chat" carries on as a conversation.
+- Questions are saved with your study notes and listed on the Ask screen. Works with a server and on a
+  phone on its own. The answering instructions can be edited.
+- On phones, **Ask** joins the bottom tabs (Home, Ask, Bible, Chat). Study notes are under More.
+
 ## 0.4.2
 
 - **Updates always show up.** The app's screens now load from an address that changes with every version,

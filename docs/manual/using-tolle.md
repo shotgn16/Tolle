@@ -53,6 +53,27 @@ Pick **Bible passage**, **Topic** or **Area of life**, type your question (or ta
 
 Choose who it's for (small group, individual, meeting, one-to-one, youth, family, class or something else), then optionally passages, theme, group size, session length, number of sessions, format and notes about the people. Leave passages blank to get suggestions. The plan includes passage ideas, aims, a timed run-sheet, leader notes, Observation / Interpretation / Application questions, activities, prayer points and a take-home challenge.
 
+## Ask
+
+Ask anything, in your own words: about the Bible ("Who was Melchizedek?", "What does Romans 8:28 really mean?", "Why did Jesus speak in parables?") or about your life ("How do I forgive someone who hurt me?", "How do I know God's will for a decision?").
+
+Type it in the **Ask anything** box on the home screen, or open **Ask** (a tab on phones). Tolle:
+
+1. finds the passages that speak to it: any references you typed, plus the passages the AI picks as the best answer;
+2. reads the Bible text and the commentaries for those passages;
+3. answers, starting with a short, direct answer. Then come **What the Bible says** (the key passages, quoted and explained), **How Christians have understood it**, **For your life** and **Passages to read**.
+
+**Quick answer** reads the Bible text and the commentaries for up to 4 passages and gives about 250–450 words. **Thorough** reads every source turned on in Settings → Sources (Church Fathers, Greek/Hebrew, sermons, dictionaries…) for up to 6 passages and gives a full answer.
+
+Under the answer:
+
+- **Passages found**: tap one to read the chapter in the Bible reader.
+- **Ask a follow-up**: the next answer remembers the question and answer before it.
+- **Talk it through in Bible chat**: carry on as a conversation.
+- **Open in study notes**: every question is saved with your notes, and listed under **Your questions** on the Ask screen.
+
+Answers are tasks, so you can leave while one is being written. The way Tolle answers can be changed in **Settings → AI instructions → Ask – answering questions**.
+
 ## Bible chat
 
 A conversation rather than a study: talk about anything on your mind – worry, grief, relationships, work, a decision, doubt, or a passage you're reading – and Tolle answers like a wise friend, with Bible passages (always with references) and practical, kind advice. It can offer a short prayer too.

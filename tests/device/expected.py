@@ -17,6 +17,7 @@ from server import features  # noqa: E402
 features.load()
 from server.core.ai import prompts as core  # noqa: E402
 from server.core.bible import parse_refs, template_vars  # noqa: E402
+from server.features.ask import prompts as ask_prompts  # noqa: E402
 from server.features.builder import prompts as builder  # noqa: E402
 from server.features.calling import prompts as calling  # noqa: E402
 from server.features.insights import prompts as insights  # noqa: E402
@@ -40,6 +41,8 @@ out = {
     "passage_plain": research.passage_study("Psalm 23", "", "intro", "SRC"),
     "insight": insights.insight("life", "work and rest", "study", "SRC"),
     "builder": builder.builder(BUILDER, "SRC"),
+    "ask": ask_prompts.ask("Why did Jesus weep?", "quick", ["John 11:35"], "SRC"),
+    "ask_follow": ask_prompts.ask("And Lazarus?", "thorough", [], "SRC", "QUESTION: Why did Jesus weep?"),
     "notes": library.notes_analysis("My notes", "Some notes", ["John 1"], "SRC", "preach"),
     "calling_system": calling.calling_system("Anglican"),
     "calling_opening": calling.calling_opening("I feel drawn to teaching"),

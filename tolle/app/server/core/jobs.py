@@ -178,7 +178,7 @@ def get(user_id: int, job_id: int) -> dict:
 
 
 def _subject(user_id: int, params: dict) -> str:
-    for k in _SUBJECT_KEYS:
+    for k in ("question", *_SUBJECT_KEYS):
         v = str(params.get(k) or "").strip()
         if v:
             return v[:120]
@@ -206,6 +206,9 @@ def _plain(value) -> str:
 
 def _link(kind: str, params: dict, result: dict | None) -> str:
     res = result or {}
+    if kind == "ask":
+        sid = res.get("study_id") or params.get("study_id")
+        return f"#/ask/{sid}" if sid else ""
     if res.get("thread_id") or kind.startswith("chat"):
         tid = res.get("thread_id") or params.get("thread_id")
         return f"#/chat/{tid}" if tid else ""

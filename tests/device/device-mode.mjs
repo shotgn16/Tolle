@@ -48,6 +48,10 @@ async function setup(context) {
         chats.push(body);
         if (JSON.stringify(body.messages).includes('SLOWTASK')) await new Promise((r) => setTimeout(r, 5000));
         const last = body.messages[body.messages.length - 1].content;
+        // Asked for passages: answer with references, like a real model.
+        if (body.messages[0]?.content === 'You list Bible references only.') {
+          return route.fulfill({ status: 200, headers: cors, json: { message: { role: 'assistant', content: 'Matthew 6:25-34\nPhilippians 4:6-7\n1 Peter 5:7' }, done: true, done_reason: 'stop' } });
+        }
         // LONGTASK: the first answer stops at the length limit, the continuation finishes it.
         const all = JSON.stringify(body.messages);
         if (all.includes('LONGTASK')) {
@@ -100,6 +104,7 @@ const call = (fn, arg) => page.evaluate(async ([src, a]) => {
 
 console.log('Prompts match the server');
 const parity = await page.evaluate(async (E) => {
+  const askMod = await import('/features/ask/local.js');
   const [{ systemBase }, research, insights, builder, library, calling, bible] = await Promise.all([
     import('/core/local/prompts.js'), import('/features/research/local.js'), import('/features/insights/local.js'),
     import('/features/builder/local.js'), import('/features/library/local.js'), import('/features/calling/local.js'), import('/core/local/bible.js')]);
@@ -110,6 +115,8 @@ const parity = await page.evaluate(async (E) => {
     passage_plain: research.passageStudy('Psalm 23', '', 'intro', 'SRC') === E.passage_plain,
     insight: insights.insight('life', 'work and rest', 'study', 'SRC') === E.insight,
     builder: builder.builder(E.builder_params, 'SRC') === E.builder,
+    ask: askMod.askPrompt('Why did Jesus weep?', 'quick', ['John 11:35'], 'SRC') === E.ask,
+    ask_follow: askMod.askPrompt('And Lazarus?', 'thorough', [], 'SRC', 'QUESTION: Why did Jesus weep?') === E.ask_follow,
     notes: library.notesAnalysis('My notes', 'Some notes', ['John 1'], 'SRC', 'preach') === E.notes,
     calling_system: calling.callingSystem('Anglican') === E.calling_system,
     calling_opening: calling.callingOpening('I feel drawn to teaching') === E.calling_opening,
@@ -315,6 +322,30 @@ ok(compactMsgs[1].content.startsWith('<SOURCES>') && /Write the answer now\.$/.t
 ok(/Say each thing once/.test(compactMsgs[0].content) && compactMsgs[0].content.length < 700, 'compact ground rules are short');
 ok(chats[chats.length - 1].options.num_predict === 3000, 'small-model answer length used');
 await call(`await api.put('api/settings', { 'ai.prompt_style': 'auto', 'ai.max_output_tokens': 8000 }); return true;`);
+
+console.log('Ask');
+await page.goto(`${ORIGIN}/index.html#/`);
+await page.waitForSelector('.ask-hero textarea', { timeout: 15000 });
+ok(true, 'the home screen has an “Ask anything” box');
+await page.fill('.ask-hero textarea', 'What does the Bible say about worry?');
+await page.click('.ask-hero button[type=submit]');
+await page.waitForFunction(() => /#\/ask\/\d+$/.test(location.hash), null, { timeout: 30000 });
+await page.waitForSelector('.note.ai', { timeout: 15000 });
+const askReq = chats[chats.length - 1].messages[1].content;
+ok(/QUESTION: What does the Bible say about worry\?/.test(askReq) && /Passages found for this question: Matthew 6:25-34, Philippians 4:6-7, 1 Peter 5:7/.test(askReq), 'Ask finds passages for a question with no references in it');
+ok(!/Catena|interlinear/i.test(askReq) && /StudyLight/.test(askReq), 'a quick answer reads the Bible text and the commentaries');
+ok(await page.isVisible('h2.ask-q') && (await page.$$('.ask-refs .chip.ref')).length === 3, 'the answer shows the question and links to the passages');
+if (SHOTS) await page.screenshot({ path: `${SHOTS}/16-ask-answer.png` });
+await page.fill('.ask-box textarea', 'How do I stop worrying at night?');
+await page.click('.ask-box button[type=submit]');
+await page.waitForFunction(() => document.querySelectorAll('.note.ai').length === 2, null, { timeout: 30000 });
+ok(/<EARLIER>[\s\S]*What does the Bible say about worry/.test(chats[chats.length - 1].messages[1].content), 'a follow-up remembers the earlier question and answer');
+const askTask = (await call(`return api.get('api/ai/jobs');`)).find((t) => t.kind === 'ask');
+ok(/^#\/ask\/\d+$/.test(askTask.link) && askTask.subject.length > 5, 'Tasks links back to the question');
+await page.goto(`${ORIGIN}/index.html#/ask`);
+await page.waitForSelector('.ask-welcome', { timeout: 15000 });
+ok((await page.$$('.list a[href^="#/ask/"]')).length === 1, 'your questions are listed on the Ask screen');
+if (SHOTS) await page.screenshot({ path: `${SHOTS}/17-ask.png` });
 
 console.log('Bible chat');
 await page.goto(`${ORIGIN}/index.html#/chat`);
