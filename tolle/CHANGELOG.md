@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.6.0
+
+**Your data stays put in Home Assistant**
+- Fixed: the Home Assistant app could store its data inside itself instead of Home Assistant's storage, so
+  every update or restart reset your settings and signed you out. Everything now lives in Home
+  Assistant's storage: kept through updates and included in backups. **Settings → About & security**
+  shows where.
+- Fixed: signing in automatically from the Home Assistant sidebar didn't work.
+
+**Everyone gets their own account**
+- Everyone in Home Assistant gets their own private Tolle account the first time they open it from the
+  sidebar, with no password needed. The first person becomes the administrator. If an older account has
+  the same name, Tolle asks once whether it's theirs.
+- New **Settings → People** for administrators: add people outside Home Assistant (with a temporary
+  password they replace on first sign-in), reset passwords, make or remove administrators, switch
+  accounts off and on, disconnect from Home Assistant, rename and delete. Shows when each person was last
+  active and on how many devices. Automatic Home Assistant accounts can be turned off.
+- Accounts made through Home Assistant can set a password in **Settings → Account** for the phone apps.
+
+**Download your notes**
+- **Download** on every study, and **Download all** for your whole library: Markdown, or a page to print
+  or save as PDF. Includes the AI notes (clearly marked, with model and sources) alongside your own;
+  optionally the AI's reasoning.
+
 ## 0.5.0
 
 **Ask anything**

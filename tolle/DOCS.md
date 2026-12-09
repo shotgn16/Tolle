@@ -6,7 +6,7 @@ An AI-assisted Bible study companion: study notes, passage research, insights, a
 
 1. Start the add-on and enable **Show in sidebar**.
 2. Open **Tolle** from the sidebar.
-3. Create your account – the first account is the administrator.
+3. You are signed in with your own account – the first person to open it becomes the administrator. Everyone else in Home Assistant gets their own private account too (Settings → People to manage them, or to add people outside Home Assistant).
 4. Go to **Settings → AI** and choose a provider and model.
 
 All other settings live inside the app (Settings) and are stored encrypted in the add-on's data folder, which is included in Home Assistant backups.

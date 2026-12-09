@@ -109,7 +109,7 @@ export function refreshChip() {
   const chip = document.getElementById('ai-chip');
   chip.className = 'chip ai';
   chip.textContent = model || 'No AI';
-  const name = state.me?.username || (mode.device() ? 'This device' : '');
+  const name = state.me?.display_name || state.me?.username || (mode.device() ? 'This device' : '');
   document.getElementById('sidebar-foot').replaceChildren(h('a', { class: 'who', href: '#/settings?tab=account', style: { textDecoration: 'none', color: 'inherit' } },
     h('span', { class: 'avatar' }, name.slice(0, 1).toUpperCase()),
     h('span', {}, h('div', { class: 'name' }, name), h('div', { class: 'model', title: text }, model ? `AI: ${model}` : 'No AI model set'))));
@@ -159,16 +159,62 @@ function serverScreen() {
       h('a', { href: '#', onclick: (e) => { e.preventDefault(); LS_clearMode(); welcomeScreen(); } }, 'Use this device on its own instead')))));
 }
 
-// Opened from the Home Assistant sidebar: sign in with the Home Assistant account (once it's linked).
-let haUser = null;
-async function homeAssistantSignIn() {
+// Opened from the Home Assistant sidebar: everyone in Home Assistant gets their own account and is
+// signed in automatically. If their name matches an existing account, they choose once.
+let haInfo = null;
+let lastPassword = '';
+let haWelcome = false;
+async function homeAssistantSignIn(create = false) {
   if (isNative) return false;
   try {
-    const r = await post('api/auth/home-assistant', {});
-    if (r.linked && r.token) { token.set(r.token); return true; }
-    haUser = r.ha_user || 'your Home Assistant account';
-  } catch { /* not in Home Assistant */ }
+    const r = await post('api/auth/home-assistant', create ? { create: true } : {});
+    if (r.linked && r.token) { token.set(r.token); haWelcome = !!r.created; haInfo = null; return true; }
+    haInfo = r;
+  } catch (e) {
+    if (e.status === 403) haInfo = { ha_user: 'you', blocked: e.message };   // account switched off
+  }
   return false;
+}
+
+function haChoice(userInput) {
+  if (!haInfo || haInfo.blocked) return haInfo?.blocked ? h('p', { class: 'hint', style: { textAlign: 'center' } }, haInfo.blocked) : null;
+  const who = haInfo.ha_user;
+  if (haInfo.existing) {
+    queueMicrotask(() => { userInput.value = haInfo.existing; });
+    return h('div', { class: 'ha-choice' },
+      h('p', {}, `Welcome, ${who}. There's already a ${BRAND.name} account called “${haInfo.existing}”. If it's yours, sign in to it once and Home Assistant will open it automatically from now on.`),
+      haInfo.can_create ? h('button', {
+        type: 'button', style: { width: '100%', marginBottom: '14px' },
+        onclick: async () => { if (await homeAssistantSignIn(true)) start(); else toast('Could not create the account.', 'error'); },
+      }, `It's not mine – start a new account for ${who}`) : null);
+  }
+  return h('p', { class: 'hint', style: { textAlign: 'center' } }, haInfo.can_create === false
+    ? `Welcome, ${who}. Ask your ${BRAND.name} administrator for an account, or sign in to one you already have – Home Assistant will then open it automatically.`
+    : `Sign in once and Home Assistant will open ${BRAND.name} for ${who} automatically from now on.`);
+}
+
+// A temporary password from the administrator has to be replaced before anything else.
+function choosePasswordScreen() {
+  showShell(false);
+  const pass = h('input', { type: 'password', autocomplete: 'new-password' });
+  const pass2 = h('input', { type: 'password', autocomplete: 'new-password' });
+  const submit = async (e) => {
+    e.preventDefault();
+    try {
+      if (pass.value !== pass2.value) throw new Error('Passwords do not match.');
+      await post('api/me/password', { old: state.me.temp_old || '', new: pass.value });
+      toast('Password saved.');
+      start();
+    } catch (err) { errToast(err); }
+  };
+  view.replaceChildren(h('div', { class: 'auth-wrap' }, h('form', { class: 'card auth-card', onsubmit: submit },
+    h('p', { style: { textAlign: 'center', fontWeight: 600, margin: '0 0 12px' } }, 'Choose your own password'),
+    h('p', {}, `You signed in with a temporary password. Pick one only you know – at least 8 characters.`),
+    field('New password', pass), field('Confirm password', pass2),
+    h('button', { class: 'primary', type: 'submit', style: { width: '100%' } }, 'Save password'),
+    h('p', { style: { marginTop: '14px', textAlign: 'center' } },
+      h('a', { href: '#', onclick: (e) => { e.preventDefault(); post('api/auth/logout', {}).catch(() => {}); token.set(null); authScreen(); } }, 'Sign out')))));
+  pass.focus();
 }
 
 async function authScreen() {
@@ -189,6 +235,7 @@ async function authScreen() {
       if (setup && pass.value !== pass2.value) throw new Error('Passwords do not match.');
       const r = await post(setup ? 'api/auth/setup' : 'api/auth/login', { username: user.value, password: pass.value });
       token.set(r.token);
+      lastPassword = pass.value;
       start();
     } catch (err) { errToast(err); }
   };
@@ -197,7 +244,7 @@ async function authScreen() {
       h('div', {}, h('strong', {}, BRAND.name), h('small', { class: 'motto', title: BRAND.mottoTitle }, h('em', {}, BRAND.mottoLead), BRAND.mottoRest))),
     h('p', { style: { textAlign: 'center', fontWeight: 600, margin: '0 0 18px' } }, setup ? 'Create your account' : 'Sign in'),
     setup ? h('p', {}, 'Welcome! Create the first account. It becomes the administrator. Everything you store is encrypted.') : null,
-    haUser ? h('p', { class: 'hint', style: { textAlign: 'center' } }, `Do this once: Tolle will then sign ${haUser} in automatically whenever you open it from Home Assistant.`) : null,
+    haChoice(user),
     field('Username', user), field('Password', pass, setup ? 'At least 8 characters.' : null),
     setup ? field('Confirm password', pass2) : null,
     h('button', { class: 'primary', type: 'submit', style: { width: '100%' } }, setup ? 'Create account' : 'Sign in'),
@@ -252,6 +299,8 @@ async function start() {
   }
   try {
     state.me = await get('api/me');
+    if (state.me.must_change_password && !mode.device()) { state.me.temp_old = lastPassword; return choosePasswordScreen(); }
+    lastPassword = '';
     await loadSettings(true);
   } catch (e) {
     if (e.status === 401 && !mode.device()) {
@@ -270,6 +319,10 @@ async function start() {
   refreshChip();
   startLoops();
   route();
+  if (haWelcome) {
+    haWelcome = false;
+    toast(`Welcome, ${state.me.display_name || state.me.username}! This is your own ${BRAND.name} account – your studies, notes and settings are private to you.`, 'info', 9000);
+  }
 }
 
 window.addEventListener('hashchange', () => { if (signedIn()) route(); });

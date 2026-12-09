@@ -57,7 +57,11 @@ export function modal(title, body, actions = [{ label: 'Close' }]) {
       h('div', { class: 'row end', style: { marginTop: '18px' } },
         actions.map((a) => h('button', {
           class: a.class || '',
-          onclick: async () => { if (a.onclick) { const r = await a.onclick(); if (r === false) return; } close(a.value); },
+          onclick: async () => {
+            let v = a.value;
+            if (a.onclick) { const r = await a.onclick(); if (r === false) return; if (a.returns) v = r; }
+            close(v);
+          },
         }, a.label))));
     back.addEventListener('click', (e) => { if (e.target === back) close(undefined); });
     back.append(box);

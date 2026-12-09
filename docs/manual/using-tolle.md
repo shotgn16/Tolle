@@ -127,9 +127,26 @@ Changes show straight away and are saved as you make them. **Back to the origina
 
 Every browser or app that signs in appears under **Settings → Devices & notifications** with its type, address and when it was last seen. Rename devices, choose which get notifications, send a test, or forget a device (signs it out). Allow notifications on each device with the button at the top. Home Assistant notify services (e.g. your phone's Companion app) can be added too.
 
-## Users
+## Downloading your notes
 
-Each user has a private, encrypted space. The administrator adds users under **Settings → Account**.
+Every study has a **Download** button, and **Study notes → Download all** (or **Settings → Account → Download all**) saves your whole library. You choose:
+
+- **Markdown** – opens in any notes app (Obsidian, Notion, Word…), or
+- **Print / PDF** – opens the print window; choose **Save as PDF** there. In the phone apps this saves a web page you can print.
+
+AI notes are included by default, marked **AI** (and purple in the printed version) with the model used and their sources; your own notes are marked **You**. You can leave the AI notes out, or add the AI's reasoning where it was saved.
+
+## People and accounts
+
+Everyone has a private, encrypted space. Administrators manage accounts under **Settings → People**:
+
+- **Add person** – leave the password empty and Tolle makes a temporary one to pass on. They choose their own the first time they sign in.
+- **Reset password** – makes a new temporary password and signs them out everywhere.
+- **Make administrator / Remove administrator** – there is always at least one administrator.
+- **Switch off** – they can't sign in until you switch the account back on. Nothing is deleted.
+- **Delete** – removes the account and everything in it.
+
+The list shows when each person was last active and how many devices they're signed in on. In Home Assistant, everyone also gets their own account automatically: see [Home Assistant](install-home-assistant.md#everyone-in-your-home-gets-their-own-account).
 
 ## For administrators: shaping Tolle for your group
 

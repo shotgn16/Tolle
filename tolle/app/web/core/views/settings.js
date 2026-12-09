@@ -3,9 +3,10 @@ import { del, get, isNative, mode, patch, post, put, saveOrShare, serverUrl, set
 import * as THEME from '../theme.js';
 import { ensureModel, webgpuAvailable } from '../ondevice.js';
 import {
-  confirmDialog, errToast, fetchModels, field, fmtDate, h, loadSettings, modal, saveSettings, segmented, state, switchEl, toast, mount,
+  confirmDialog, errToast, fetchModels, field, fmtDate, fmtDay, h, loadSettings, modal, saveSettings, segmented, state, switchEl, toast, mount,
 } from '../ui.js';
 import { activeFeatures } from '../registry.js';
+import { downloadAll } from '../export.js';
 
 // Core tabs. Features add their own tabs (see web/features/<id>/index.js → settingsTabs).
 const CORE_TABS = [
@@ -15,7 +16,7 @@ const CORE_TABS = [
 ];
 
 // Only administrators see these.
-const ADMIN_TABS = [['features', 'Features', featuresTab], ['instructions', 'AI instructions', instructionsTab]];
+const ADMIN_TABS = [['people', 'People', peopleTab], ['features', 'Features', featuresTab], ['instructions', 'AI instructions', instructionsTab]];
 
 export async function render(view, query) {
   await loadSettings(true);
@@ -23,7 +24,7 @@ export async function render(view, query) {
   let tab = query.tab || 'ai';
   const tabs = h('div', { class: 'tabs' });
   const all = [...CORE_TABS];
-  if (state.me?.is_admin) all.splice(all.length - 2, 0, ...ADMIN_TABS);
+  if (state.me?.is_admin) all.splice(all.length - 2, 0, ...ADMIN_TABS.filter(([id]) => id !== 'people' || !mode.device()));
   for (const f of activeFeatures()) for (const t of f.settingsTabs || []) all.splice(3, 0, [t.id, t.label, t.render]);
   const drawTabs = () => tabs.replaceChildren(...all.map(([k, l]) => h('button', {
     class: k === tab ? 'on' : '', onclick: () => { tab = k; drawTabs(); drawBody(); },
@@ -538,49 +539,181 @@ async function deviceAccountTab(root) {
       h('button', { onclick: async () => { if (await confirmDialog('Switch this app to a Tolle server?', 'Switch')) { mode.set('server'); location.hash = '#/'; location.reload(); } } }, 'Connect to a server')));
 }
 
+function downloadCard() {
+  return h('div', { class: 'card' }, h('h3', {}, 'Download your studies and notes'),
+    h('p', { class: 'muted' }, 'Everything in your library – your own notes and the AI notes, with their sources – as Markdown, or ready to print or save as PDF.'),
+    h('button', { onclick: () => downloadAll() }, icon('download', 15), 'Download all'));
+}
+
 async function accountTab(root) {
-  if (mode.device()) return deviceAccountTab(root);
+  if (mode.device()) { await deviceAccountTab(root); root.append(downloadCard()); return; }
+  const me = state.me;
   const old = h('input', { type: 'password', autocomplete: 'current-password' });
   const nw = h('input', { type: 'password', autocomplete: 'new-password' });
   root.append(h('div', { class: 'card' },
-    h('h3', {}, `Signed in as ${state.me.username}${state.me.is_admin ? ' (admin)' : ''}`),
-    h('div', { class: 'grid two' }, field('Current password', old), field('New password', nw, 'At least 8 characters.')),
+    h('h3', {}, `Signed in as ${me.display_name || me.username}${me.is_admin ? ' (administrator)' : ''}`),
+    h('p', { class: 'muted' }, `Username: ${me.username}`,
+      me.home_assistant ? ' · Opens automatically from Home Assistant' : ''),
+    h('h4', {}, me.has_password ? 'Change password' : 'Set a password'),
+    me.has_password ? null : h('p', { class: 'hint' },
+      'Your account was made through Home Assistant, so it has no password yet. Set one to sign in from the phone apps or another browser.'),
+    h('div', { class: 'grid two' }, me.has_password ? field('Current password', old) : null, field('New password', nw, 'At least 8 characters.')),
     h('div', { class: 'row' },
-      h('button', { class: 'primary', onclick: async () => { try { await post('api/me/password', { old: old.value, new: nw.value }); toast('Password changed'); old.value = nw.value = ''; } catch (e) { errToast(e); } } }, 'Change password'),
-      h('button', { onclick: async () => { await post('api/auth/logout').catch(() => {}); token.set(null); location.hash = '#/'; location.reload(); } }, 'Sign out'))));
+      h('button', {
+        class: 'primary',
+        onclick: async () => {
+          try {
+            await post('api/me/password', { old: old.value, new: nw.value });
+            toast(me.has_password ? 'Password changed.' : 'Password set.');
+            old.value = nw.value = ''; me.has_password = true;
+          } catch (e) { errToast(e); }
+        },
+      }, me.has_password ? 'Change password' : 'Set password'),
+      h('button', { onclick: async () => { await post('api/auth/logout').catch(() => {}); token.set(null); location.hash = '#/'; location.reload(); } }, 'Sign out')),
+    me.home_assistant ? h('p', { class: 'hint' }, 'Signing out here also stops Home Assistant opening this account automatically, until you sign in again.') : null));
   if (isNative) {
     root.append(h('div', { class: 'card' }, h('h3', {}, 'Server'), h('p', {}, serverUrl()),
       h('div', { class: 'row' },
         h('button', { onclick: () => { setServerUrl(null); token.set(null); location.reload(); } }, 'Change server'),
         h('button', { onclick: async () => { if (await confirmDialog('Use Tolle on this device on its own, without the server?', 'Switch')) { mode.set('device'); location.hash = '#/'; location.reload(); } } }, 'Use this device on its own'))));
   }
-  if (state.me.is_admin) {
-    const wrap = h('div');
-    const draw = async () => {
-      const users = await get('api/users');
-      wrap.replaceChildren(h('table', { class: 'simple' }, users.map((u) => h('tr', {},
-        h('td', {}, u.username, u.is_admin ? h('span', { class: 'chip', style: { marginLeft: '8px' } }, 'admin') : null),
-        h('td', { style: { textAlign: 'right' } }, u.id === state.me.id ? h('small', {}, 'you') : h('button', {
-          class: 'small ghost danger',
-          onclick: async () => { if (await confirmDialog(`Delete ${u.username} and ALL their data?`)) { await del(`api/users/${u.id}`); draw(); } },
-        }, 'Delete'))))));
-    };
-    root.append(h('div', { class: 'card' }, h('h3', {}, 'Users'),
-      h('p', { class: 'muted' }, 'Each user has their own private, encrypted notes, settings and reading history.'), wrap,
-      h('button', { style: { marginTop: '12px' }, onclick: addUser(draw) }, icon('plus', 15), 'Add user')));
-    draw();
-  }
+  root.append(downloadCard());
 }
 
-function addUser(done) {
-  return async () => {
-    const u = h('input'); const p = h('input', { type: 'password' });
-    const admin = switchEl('Administrator', false);
-    await modal('Add user', h('div', {}, field('Username', u), field('Password', p), admin), [
-      { label: 'Cancel' },
-      { label: 'Create', class: 'primary', onclick: async () => { try { await post('api/users', { username: u.value, password: p.value, is_admin: admin.input.checked }); done(); } catch (e) { errToast(e); return false; } } },
-    ]);
+// ---------------------------------------------------------------- people (administrators)
+const ago = (ts) => {
+  if (!ts) return 'Never';
+  const m = Math.round((Date.now() / 1000 - ts) / 60);
+  if (m < 2) return 'Just now';
+  if (m < 60) return `${m} min ago`;
+  if (m < 1440) return `${Math.round(m / 60)} h ago`;
+  if (m < 1440 * 30) return `${Math.round(m / 1440)} days ago`;
+  return fmtDay(ts);
+};
+
+// Shows a password once, with a copy button – it can't be seen again afterwards.
+async function showPassword(title, username, password) {
+  const box = h('code', { class: 'temp-password' }, password);
+  await modal(title, h('div', {},
+    h('p', {}, `Give these details to ${username}. They'll be asked to choose their own password the first time they sign in.`),
+    h('p', {}, 'Username: ', h('strong', {}, username)),
+    h('p', {}, 'Temporary password: ', box),
+    h('p', { class: 'hint' }, 'This password is shown only now.')), [
+    { label: 'Copy', onclick: () => { navigator.clipboard?.writeText(`Username: ${username}\nPassword: ${password}`).then(() => toast('Copied.'), () => {}); return false; } },
+    { label: 'Done', class: 'primary' },
+  ]);
+}
+
+async function peopleTab(root) {
+  const list = h('div', { class: 'people' });
+  const auto = h('div');
+  const draw = async () => {
+    let data;
+    try { data = await get('api/users'); } catch (e) { list.replaceChildren(h('p', {}, e.message)); return; }
+    auto.replaceChildren(...(data.addon ? [h('div', { class: 'card' },
+      h('h3', {}, 'Home Assistant'),
+      switchEl('Give everyone in Home Assistant their own account automatically', data.ha_auto_accounts, async (on) => {
+        try { await put('api/users/settings', { ha_auto_accounts: on }); toast(on ? 'New Home Assistant users will get their own account.' : 'Only people you add can use Tolle.'); } catch (e) { errToast(e); }
+      }),
+      h('p', { class: 'hint' }, 'When this is on, anyone who opens Tolle from the Home Assistant sidebar gets a private account and is signed in straight away. When it is off, they need an account you have made for them.'))] : []));
+    list.replaceChildren(...data.users.map((u) => personRow(u, draw)));
   };
+  root.append(
+    auto,
+    h('div', { class: 'card' },
+      h('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'center' } },
+        h('h3', { style: { margin: 0 } }, 'People'),
+        h('button', { class: 'primary', onclick: () => addPerson(draw) }, icon('plus', 15), 'Add person')),
+      h('p', { class: 'muted' }, 'Everyone has their own private, encrypted studies, notes, settings and reading history. Add people here to give them access from outside Home Assistant – on the phone apps or in a browser.'),
+      list));
+  draw();
+}
+
+function personRow(u, redraw) {
+  const badges = [
+    u.you ? 'You' : null,
+    u.is_admin ? 'Administrator' : null,
+    u.home_assistant ? 'Home Assistant' : null,
+    u.disabled ? 'Switched off' : null,
+    u.must_change_password ? 'Temporary password' : null,
+    !u.has_password ? 'No password' : null,
+  ].filter(Boolean);
+  const act = async (fn, ok) => { try { await fn(); if (ok) toast(ok); redraw(); } catch (e) { errToast(e); } };
+  const menu = h('div', { class: 'row person-actions' },
+    h('button', {
+      class: 'small',
+      onclick: async () => {
+        const n = h('input', { value: u.display_name || '' , placeholder: u.username });
+        const r = await modal(`Rename ${u.username}`, field('Display name', n, 'Shown in the app. The username stays the same.'),
+          [{ label: 'Cancel' }, { label: 'Save', class: 'primary', returns: true, onclick: () => ({ v: n.value }) }]);
+        if (r) act(() => patch(`api/users/${u.id}`, { display_name: r.v }), 'Saved.');
+      },
+    }, 'Rename'),
+    h('button', {
+      class: 'small',
+      onclick: async () => {
+        if (!(await confirmDialog(`Make a new temporary password for ${u.username}? They will be signed out everywhere.`, 'Reset password'))) return;
+        try { const r = await post(`api/users/${u.id}/password`, {}); await showPassword('New temporary password', u.username, r.password); redraw(); } catch (e) { errToast(e); }
+      },
+    }, 'Reset password'),
+    u.you ? null : h('button', {
+      class: 'small',
+      onclick: () => act(() => patch(`api/users/${u.id}`, { is_admin: !u.is_admin }), u.is_admin ? `${u.username} is no longer an administrator.` : `${u.username} is now an administrator.`),
+    }, u.is_admin ? 'Remove administrator' : 'Make administrator'),
+    u.you ? null : h('button', {
+      class: 'small',
+      onclick: async () => {
+        if (!u.disabled && !(await confirmDialog(`Switch off ${u.username}'s account? They'll be signed out and can't sign in until you switch it back on. Nothing is deleted.`, 'Switch off'))) return;
+        act(() => patch(`api/users/${u.id}`, { disabled: !u.disabled }), u.disabled ? 'Switched on.' : 'Switched off.');
+      },
+    }, u.disabled ? 'Switch on' : 'Switch off'),
+    u.home_assistant ? h('button', {
+      class: 'small',
+      onclick: async () => {
+        if (await confirmDialog(`Stop Home Assistant opening ${u.username}'s account automatically? They can still sign in with a password.`, 'Disconnect'))
+          act(() => del(`api/users/${u.id}/home-assistant`), 'Disconnected from Home Assistant.');
+      },
+    }, 'Disconnect Home Assistant') : null,
+    u.you ? null : h('button', {
+      class: 'small ghost danger',
+      onclick: async () => {
+        if (await confirmDialog(`Delete ${u.username} and ALL their studies, notes and settings? This can't be undone.`, 'Delete'))
+          act(() => del(`api/users/${u.id}`), `${u.username} deleted.`);
+      },
+    }, 'Delete'));
+  return h('div', { class: `person${u.disabled ? ' off' : ''}` },
+    h('div', { class: 'person-head' },
+      h('div', {},
+        h('strong', {}, u.display_name || u.username),
+        u.display_name ? h('small', { class: 'muted' }, ` @${u.username}`) : null),
+      h('div', { class: 'person-badges' }, badges.map((b) => h('span', { class: 'chip' }, b)))),
+    h('p', { class: 'muted person-meta' },
+      `Last active: ${ago(u.last_seen)}. Signed in on ${u.devices} ${u.devices === 1 ? 'device' : 'devices'}. Joined ${fmtDay(u.created_at)}.`),
+    menu);
+}
+
+async function addPerson(done) {
+  const u = h('input', { autocapitalize: 'none', autocomplete: 'off' });
+  const n = h('input');
+  const p = h('input', { type: 'password', autocomplete: 'new-password' });
+  const admin = switchEl('Administrator – can manage people and server settings', false);
+  const r = await modal('Add person', h('div', {},
+    field('Username', u, 'What they type to sign in.'), field('Display name', n, 'Optional.'),
+    field('Password', p, 'Optional. Leave empty and Tolle makes a temporary one for you to pass on.'), admin), [
+    { label: 'Cancel' },
+    {
+      label: 'Add person', class: 'primary', returns: true,
+      onclick: async () => {
+        try {
+          return await post('api/users', { username: u.value.trim(), display_name: n.value.trim(), password: p.value || null, is_admin: admin.input.checked });
+        } catch (e) { errToast(e); return false; }
+      },
+    },
+  ]);
+  if (!r) return;
+  if (r.password) await showPassword('Account created', r.username, r.password);
+  else toast(`${r.username} can now sign in.`);
+  done();
 }
 
 // ---------------------------------------------------------------- about
@@ -601,6 +734,8 @@ async function aboutTab(root) {
   root.append(h('div', { class: 'card' },
     h('h3', {}, `Tolle ${st.version}`),
     h('p', {}, st.addon ? 'Running as a Home Assistant add-on.' : isNative ? `Mobile app connected to ${serverUrl()}.` : 'Running as a standalone server (Docker).'),
+    state.me.data_dir ? h('p', {}, `Everything is stored in ${state.me.data_dir}`,
+      st.addon ? (state.me.data_persistent ? ' – kept through restarts and updates, and included in Home Assistant backups.' : ' – WARNING: this is inside the container and will be lost when the add-on updates.') : '.') : null,
     h('h3', { style: { marginTop: '16px' } }, 'How your data is protected'),
     h('ul', {},
       h('li', {}, 'All notes, uploads, AI output, reflections, reading history, settings and API keys are encrypted at rest (AES with HMAC, Fernet).'),

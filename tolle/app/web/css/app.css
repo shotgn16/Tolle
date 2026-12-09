@@ -373,3 +373,14 @@ table.simple tr:last-child td { border-bottom: 0; }
 .ask-refs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 14px 0 6px; }
 .chip.ref { text-decoration: none; display: inline-flex; gap: 5px; align-items: center; }
 .ask-more { margin: 10px 0 4px; flex-wrap: wrap; }
+
+/* Settings → People */
+.people { display: grid; gap: 10px; margin-top: 12px; }
+.person { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; min-width: 0; }
+.person.off { opacity: .65; }
+.person-head { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: baseline; }
+.person-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.person-meta { margin: 6px 0 10px; font-size: .9em; }
+.person-actions { flex-wrap: wrap; gap: 6px; }
+.temp-password { font-size: 1.15em; padding: 3px 8px; border-radius: 6px; background: var(--soft, rgba(127,127,127,.12)); user-select: all; letter-spacing: .04em; }
+.ha-choice p { margin-top: 0; }

@@ -24,7 +24,7 @@ const SIZES = [
 ];
 const ROUTES = ['#/', '#/bible', '#/tracker', '#/notes', '#/research', '#/insights', '#/builder', '#/calling', '#/tasks', '#/ask', '#/chat', '#/settings?tab=appearance',
   '#/settings?tab=ai', '#/settings?tab=sources', '#/settings?tab=notify', '#/settings?tab=reading', '#/settings?tab=bible',
-  '#/settings?tab=features', '#/settings?tab=instructions', '#/settings?tab=account', '#/settings?tab=about'];
+  '#/settings?tab=features', '#/settings?tab=people', '#/settings?tab=instructions', '#/settings?tab=account', '#/settings?tab=about'];
 
 const browser = await chromium.launch();
 let problems = 0;

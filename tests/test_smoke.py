@@ -205,31 +205,107 @@ def test_app_files_are_never_stale():
         assert c.get("/features/index.js").headers["cache-control"] == "no-cache"
 
 
-def test_home_assistant_sign_in(monkeypatch):
-    """Opened from the Home Assistant sidebar: sign in once, then automatically – but only via the ingress proxy."""
+def test_home_assistant_sign_in(monkeypatch, tmp_path):
+    """Opened from the Home Assistant sidebar – trusted only via the ingress proxy. Everyone gets their own account."""
+    from fastapi.testclient import TestClient
+    from server.core import auth, config
+    from server.main import app
+    monkeypatch.setattr(config, "SERVER_FILE", tmp_path / "server.json")
+    ha = lambda uid, login, name: {"X-Remote-User-Id": uid, "X-Remote-User-Name": login, "X-Remote-User-Display-Name": name}
+    anna = ha("ha-anna", "anna", "Anna Smith")
+    with TestClient(app) as c:
+        assert c.post("/api/auth/home-assistant", headers=anna).status_code == 404          # not an add-on
+        monkeypatch.setattr(auth, "IS_ADDON", True)
+        assert c.post("/api/auth/home-assistant", headers=anna).status_code == 404          # not via the proxy
+        monkeypatch.setattr(auth, "INGRESS_PROXY", "testclient")
+
+        # The very first Home Assistant visitor is offered the administrator account the installer made…
+        from server.core import db
+        db.ex("DELETE FROM ha_links")
+        r = c.post("/api/auth/home-assistant", headers=anna).json()
+        if auth.user_count():
+            admin = db.q1("SELECT username FROM users WHERE is_admin=1 ORDER BY id")["username"]
+            assert r == {"linked": False, "ha_user": "Anna Smith", "existing": admin, "can_create": True}
+            # …but can start their own instead. Every later new Home Assistant user gets one straight away.
+            r = c.post("/api/auth/home-assistant", json={"create": True}, headers=anna).json()
+        assert r["linked"] and r["created"] and not r.get("admin")
+        me = c.get("/api/me", headers={"Authorization": f"Bearer {r['token']}"}).json()
+        assert me["username"] == "anna" and me["display_name"] == "Anna Smith" and not me["has_password"] and me["home_assistant"]
+        again = c.post("/api/auth/home-assistant", headers=anna).json()
+        assert again["linked"] and "created" not in again
+        tok = {"Authorization": f"Bearer {again['token']}"}
+        # No password yet: setting one needs no old password; then the phone apps can sign in with it.
+        assert c.post("/api/me/password", json={"old": "", "new": "anna-password"}, headers=tok).json()["ok"]
+        assert c.post("/api/auth/login", json={"username": "anna", "password": "anna-password"}).status_code == 200
+
+        # Someone whose name matches an existing, unlinked account is asked to sign in to it once…
+        auth.create_user("bob", "bob-password")
+        bob = ha("ha-bob", "bob", "Bob")
+        r = c.post("/api/auth/home-assistant", headers=bob).json()
+        assert r == {"linked": False, "ha_user": "Bob", "existing": "bob", "can_create": True}
+        c.post("/api/auth/login", json={"username": "bob", "password": "bob-password"}, headers=bob)
+        assert c.post("/api/auth/home-assistant", headers=bob).json()["linked"]
+        # …or can start afresh instead.
+        auth.create_user("carol", "carol-password")
+        r = c.post("/api/auth/home-assistant", json={"create": True}, headers=ha("ha-carol", "carol", "Carol")).json()
+        assert r["created"] and c.get("/api/me", headers={"Authorization": f"Bearer {r['token']}"}).json()["username"] == "carol2"
+
+        # The admin can switch automatic accounts off.
+        config.save_server_config({"ha_auto_accounts": False})
+        assert c.post("/api/auth/home-assistant", headers=ha("ha-dan", "dan", "Dan")).json() == \
+            {"linked": False, "ha_user": "Dan", "can_create": False}
+        config.save_server_config({"ha_auto_accounts": True})
+
+        # Signing out stops the automatic sign-in for that Home Assistant user.
+        c.post("/api/auth/logout", headers={**anna, **tok})
+        r = c.post("/api/auth/home-assistant", headers=anna).json()
+        assert not r["linked"] and r["existing"] == "anna"                                   # asks before reconnecting
+
+
+def test_account_management():
+    """The admin can add people outside Home Assistant, reset passwords, change roles and switch accounts off."""
     from fastapi.testclient import TestClient
     from server.core import auth
     from server.main import app
-    ha = {"X-Remote-User-Id": "ha-user-123", "X-Remote-User-Display-Name": "Jack"}
     with TestClient(app) as c:
-        # Not the add-on, or not through the proxy: the headers mean nothing.
-        assert c.post("/api/auth/home-assistant", headers=ha).status_code == 404
-        monkeypatch.setattr(auth, "IS_ADDON", True)
-        assert c.post("/api/auth/home-assistant", headers=ha).status_code == 404       # wrong address
-        monkeypatch.setattr(auth, "INGRESS_PROXY", "testclient")
-        r = c.post("/api/auth/home-assistant", headers=ha).json()
-        assert r == {"linked": False, "ha_user": "Jack"}
         if c.get("/api/auth/status").json()["needs_setup"]:
-            c.post("/api/auth/setup", json={"username": "hauser", "password": "password123"}, headers=ha)
-            user, pw = "hauser", "password123"
+            c.post("/api/auth/setup", json={"username": "boss", "password": "boss-password"})
+            boss = ("boss", "boss-password")
         else:
-            c.post("/api/auth/setup", json={"username": "x", "password": "y"})
-            auth.create_user("hauser2", "password123")
-            user, pw = "hauser2", "password123"
-        c.post("/api/auth/login", json={"username": user, "password": pw}, headers=ha)          # links
-        r = c.post("/api/auth/home-assistant", headers=ha).json()
-        assert r["linked"] and c.get("/api/me", headers={"Authorization": f"Bearer {r['token']}"}).json()["username"] == user
-        other = {"X-Remote-User-Id": "someone-else"}
-        assert c.post("/api/auth/home-assistant", headers=other).json()["linked"] is False      # only that HA user
-        c.post("/api/auth/logout", headers={**ha, "Authorization": f"Bearer {r['token']}"})
-        assert c.post("/api/auth/home-assistant", headers=ha).json()["linked"] is False          # signing out unlinks
+            auth.create_user("boss2", "boss-password", is_admin=True)
+            boss = ("boss2", "boss-password")
+        H = {"Authorization": "Bearer " + c.post("/api/auth/login", json={"username": boss[0], "password": boss[1]}).json()["token"]}
+
+        # New account with a made-up temporary password, shown once; they must choose their own.
+        new = c.post("/api/users", json={"username": "visitor", "display_name": "A Visitor"}, headers=H).json()
+        assert new["must_change_password"] and len(new["password"]) == 14
+        vt = {"Authorization": "Bearer " + c.post("/api/auth/login", json={"username": "visitor", "password": new["password"]}).json()["token"]}
+        assert c.get("/api/me", headers=vt).json()["must_change_password"]
+        c.post("/api/me/password", json={"old": new["password"], "new": "my-own-password"}, headers=vt)
+        assert not c.get("/api/me", headers=vt).json()["must_change_password"]
+        assert c.get("/api/users", headers=vt).status_code == 403                             # not an admin
+
+        listed = {u["username"]: u for u in c.get("/api/users", headers=H).json()["users"]}
+        v = listed["visitor"]
+        assert v["display_name"] == "A Visitor" and v["devices"] >= 1 and v["last_seen"] and not v["is_admin"]
+
+        # Reset: a new temporary password; signed out everywhere.
+        pw = c.post(f"/api/users/{v['id']}/password", json={}, headers=H).json()["password"]
+        assert c.get("/api/me", headers=vt).status_code == 401
+        assert c.post("/api/auth/login", json={"username": "visitor", "password": pw}).status_code == 200
+
+        # Switched off: can't sign in; on again: can.
+        c.patch(f"/api/users/{v['id']}", json={"disabled": True}, headers=H)
+        assert c.post("/api/auth/login", json={"username": "visitor", "password": pw}).status_code == 403
+        c.patch(f"/api/users/{v['id']}", json={"disabled": False, "is_admin": True}, headers=H)
+        assert c.post("/api/auth/login", json={"username": "visitor", "password": pw}).status_code == 200
+
+        # There must always be an administrator.
+        me = next(u for u in c.get("/api/users", headers=H).json()["users"] if u["you"])
+        c.patch(f"/api/users/{v['id']}", json={"is_admin": False}, headers=H)
+        others = [u for u in c.get("/api/users", headers=H).json()["users"] if u["is_admin"] and not u["you"]]
+        for o in others:
+            c.patch(f"/api/users/{o['id']}", json={"is_admin": False}, headers=H)
+        assert c.patch(f"/api/users/{me['id']}", json={"is_admin": False}, headers=H).status_code == 400
+        assert c.patch(f"/api/users/{me['id']}", json={"disabled": True}, headers=H).status_code == 400
+        assert c.delete(f"/api/users/{v['id']}", headers=H).json()["ok"]

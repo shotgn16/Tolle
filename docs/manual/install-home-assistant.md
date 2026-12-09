@@ -20,13 +20,26 @@ The assistant adds the Tolle repository and installs and starts the app. It also
    Or do it by hand: **Settings → Apps → Install app**, then **⋮** (top right) → **Repositories**. Paste `https://github.com/shotgn16/Tolle` and click **Add**.
 2. Find **Tolle Bible Study** in the list (refresh the page if it isn't there yet) and click **Install**.
 3. Click **Start**, and turn on **Show in sidebar**. *Start on boot* and *Watchdog* are good to turn on too.
-4. Click **Tolle** in the sidebar and create your account. The first account is the administrator.
+4. Click **Tolle** in the sidebar. You're signed in straight away with your own account, and the first person to open it becomes the administrator.
 
-## Signing in
+## Everyone in your home gets their own account
 
-Open Tolle from the Home Assistant sidebar and sign in to your Tolle account **once**. Tolle remembers which Home Assistant user you are, and from then on signs you in automatically whenever you open it from Home Assistant: after a restart, an update, a cleared cache or on a new phone. Each Home Assistant user is linked to their own Tolle account. **Sign out** in Tolle (Settings → Account) turns this off for that Home Assistant user until they sign in again.
+Open Tolle from the Home Assistant sidebar and you're signed in. Tolle recognises which Home Assistant user you are and gives each person their own private account: their own studies, notes, reading history, chats and settings. Nobody needs a Tolle password for this, and it keeps working after restarts, updates, a cleared cache or on a new phone.
 
-This only works through the Home Assistant sidebar. Anyone connecting to port 8099 directly (the phone apps, the desktop app) still signs in with a username and password.
+- **The first person** to open Tolle becomes its administrator.
+- **If a Tolle account with your name already exists** (for example from before 0.6.0), Tolle asks once: sign in to that account, or start a new one.
+- **Administrators** can turn this off under **Settings → People → Give everyone in Home Assistant their own account automatically**. Then only people with an account you made can use Tolle.
+- **Sign out** (Settings → Account) stops the automatic sign-in for that Home Assistant user until they sign in again.
+
+This only works through the Home Assistant sidebar; Tolle only trusts Home Assistant's own internal connection. The phone apps and the desktop app connect to port 8099 directly, so they need a username and password. If your account was made through Home Assistant, set a password first under **Settings → Account → Set a password**.
+
+## Giving access to people outside Home Assistant
+
+Under **Settings → People** the administrator can **Add person** for someone who doesn't have a Home Assistant login. Leave the password empty and Tolle makes a temporary one to pass on; they choose their own the first time they sign in. The same screen lets you reset passwords, make someone an administrator, switch an account off (nothing is deleted), disconnect it from Home Assistant, or delete it.
+
+## Your data is kept
+
+Tolle keeps everything in the app's own storage, which survives restarts and updates and is included in Home Assistant backups. **Settings → About & security** shows where it's stored.
 
 ## Phones and other computers
 

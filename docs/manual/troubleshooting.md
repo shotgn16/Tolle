@@ -5,6 +5,10 @@
 | Problem | What to do |
 |---|---|
 | After an update, a new part (e.g. Bible chat) is missing | From 0.4.2, Tolle always loads the updated screens. For older versions: hard-refresh the page (**Ctrl+Shift+R**, or **Cmd+Shift+R** on a Mac), or in the Home Assistant app **Settings → Companion app → Troubleshooting → Reset frontend cache**. |
+| Home Assistant: settings and sign-in lost after every restart or update | Fixed in 0.6.0: older versions could keep their data inside the app instead of Home Assistant's storage. **Settings → About & security** shows where data is stored; it should be `/data`. |
+| Home Assistant: "There's already a Tolle account called…" | That account was made before Home Assistant accounts. Sign in to it once if it's yours, or choose **start a new account**. |
+| "This account has been switched off" | An administrator switched it off under **Settings → People**. Ask them to switch it back on. |
+| Phone app: my Home Assistant account has no password | Open Tolle from the Home Assistant sidebar, then **Settings → Account → Set a password**. |
 | Windows: "Windows protected your PC" | Click **More info → Run anyway**. Tolle isn't signed with a paid Microsoft certificate yet. |
 | Mac: "Apple could not verify Tolle…" | **System Settings → Privacy & Security → Open Anyway**. See [Mac](install-macos.md#3-open-it-the-first-time). |
 | Mac: "Tolle is damaged and can't be opened" | In Terminal: `xattr -cr /Applications/Tolle.app`, then open it again. |

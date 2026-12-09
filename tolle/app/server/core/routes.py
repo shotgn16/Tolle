@@ -2,6 +2,7 @@
 
 Feature-specific endpoints live with each feature in ``server/features/<id>/``.
 """
+import time
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 
 from .. import features
@@ -9,7 +10,7 @@ from . import auth, db, jobs, notify, settings, sources
 from .ai.providers import ONDEVICE_MODELS, PROVIDERS, AIError, list_models
 from .auth import User, admin_user, current_user
 from .bible import books_payload, parse_refs
-from .config import APP_NAME, IS_ADDON, RUN_MODE, VERSION
+from .config import APP_NAME, DATA_DIR, IS_ADDON, RUN_MODE, VERSION, save_server_config
 from .crypto import dec, enc
 from .extract import HAS_PDF_RENDER, HAS_TESSERACT
 
@@ -57,22 +58,16 @@ def auth_status():
 
 
 @router.post("/auth/home-assistant")
-def auth_home_assistant(request: Request):
-    """Opened from the Home Assistant sidebar: sign in as the Tolle account linked to this Home Assistant user."""
-    hu = auth.ingress_user(request)
-    if not hu:
-        raise HTTPException(404, "Not opened from Home Assistant.")
-    uid = auth.ha_linked_user(request)
-    if not uid:
-        return {"linked": False, "ha_user": hu["name"]}
-    return {"linked": True, "token": auth.new_session(uid, request, request.headers.get("x-device-id"))}
+def auth_home_assistant(request: Request, body: dict = Body(default={})):
+    """Opened from the Home Assistant sidebar: sign in as this Home Assistant user's Tolle account (made if needed)."""
+    return auth.ha_sign_in(request, request.headers.get("x-device-id"), create=bool((body or {}).get("create")))
 
 
 @router.post("/auth/setup")
 def auth_setup(request: Request, body: dict = Body(...)):
     if auth.user_count() > 0:
         raise HTTPException(403, "Setup already completed.")
-    auth.create_user(body.get("username", ""), body.get("password", ""), is_admin=True)
+    auth.create_user(body.get("username", ""), body.get("password", ""), is_admin=True, source="setup")
     token = auth.login(body["username"], body["password"], request, request.headers.get("x-device-id"))
     return {"token": token}
 
@@ -92,7 +87,13 @@ def auth_logout(request: Request, user: User = Depends(current_user)):
 
 @router.get("/me")
 def me(user: User = Depends(current_user)):
-    return {"id": user.id, "username": user.username, "is_admin": user.is_admin, "device_id": user.device_id}
+    row = db.q1("SELECT pw_hash, must_change, display_name, source FROM users WHERE id=?", (user.id,))
+    return {"id": user.id, "username": user.username, "is_admin": user.is_admin, "device_id": user.device_id,
+            "display_name": row["display_name"] or "", "has_password": bool(row["pw_hash"]),
+            "must_change_password": bool(row["must_change"]), "source": row["source"],
+            "home_assistant": bool(db.q1("SELECT 1 FROM ha_links WHERE user_id=?", (user.id,))),
+            # Where everything is kept – shown to administrators in Settings → About.
+            **({"data_dir": str(DATA_DIR), "data_persistent": not IS_ADDON or str(DATA_DIR) == "/data"} if user.is_admin else {})}
 
 
 @router.post("/me/password")
@@ -103,25 +104,96 @@ def change_pw(body: dict = Body(...), user: User = Depends(current_user)):
 
 @router.get("/users")
 def users_list(user: User = Depends(admin_user)):
-    return [{"id": r["id"], "username": r["username"], "is_admin": bool(r["is_admin"]), "created_at": r["created_at"]}
-            for r in db.q("SELECT * FROM users ORDER BY id")]
+    """Everyone with a Tolle account, for Settings → Users."""
+    out = []
+    for r in db.q("SELECT * FROM users ORDER BY id"):
+        # "Signed in on" = live sessions; last active = latest device ping or session renewal.
+        live = db.q1("SELECT COUNT(*) AS n, MAX(expires_at) AS e FROM sessions WHERE user_id=? AND expires_at>?",
+                     (r["id"], time.time()))
+        dev = db.q1("SELECT MAX(last_seen) AS t FROM devices WHERE user_id=?", (r["id"],))
+        renewed = (live["e"] - auth.SESSION_DAYS * 86400) if live["e"] else None
+        seen = {"t": max([x for x in (dev["t"], renewed) if x] or [None]), "n": live["n"]}
+        out.append({"id": r["id"], "username": r["username"], "display_name": r["display_name"] or "",
+                    "is_admin": bool(r["is_admin"]), "disabled": bool(r["disabled"]), "created_at": r["created_at"],
+                    "source": r["source"], "has_password": bool(r["pw_hash"]), "must_change_password": bool(r["must_change"]),
+                    "home_assistant": bool(db.q1("SELECT 1 FROM ha_links WHERE user_id=?", (r["id"],))),
+                    "last_seen": seen["t"], "devices": seen["n"], "you": r["id"] == user.id})
+    return {"users": out, "ha_auto_accounts": auth.ha_auto_accounts(), "addon": IS_ADDON}
 
 
 @router.post("/users")
 def users_create(body: dict = Body(...), user: User = Depends(admin_user)):
-    uid = auth.create_user(body.get("username", ""), body.get("password", ""), bool(body.get("is_admin")))
-    return {"id": uid}
+    """Make an account for someone. Without a password, a temporary one is made up and shown once;
+    they choose their own the first time they sign in."""
+    chosen = (body.get("password") or "").strip()
+    made_up = "" if chosen else auth.temporary_password()
+    temp = bool(made_up) or bool(body.get("must_change", True))
+    username = (body.get("username") or "").strip()
+    uid = auth.create_user(username, chosen or made_up, bool(body.get("is_admin")), must_change=temp,
+                           display_name=(body.get("display_name") or "").strip())
+    out = {"id": uid, "username": username, "must_change_password": temp}
+    if made_up:
+        out["password"] = made_up            # shown once, never stored in plain text
+    return out
+
+
+def _target(uid: int):
+    row = db.q1("SELECT * FROM users WHERE id=?", (uid,))
+    if not row:
+        raise HTTPException(404, "No such account.")
+    return row
+
+
+@router.patch("/users/{uid}")
+def users_update(uid: int, body: dict = Body(...), user: User = Depends(admin_user)):
+    _target(uid)
+    if "is_admin" in body:
+        auth.set_admin(uid, bool(body["is_admin"]))
+    if "disabled" in body:
+        if uid == user.id and body["disabled"]:
+            raise HTTPException(400, "You can't switch off your own account.")
+        auth.set_disabled(uid, bool(body["disabled"]))
+    if "display_name" in body:
+        db.ex("UPDATE users SET display_name=? WHERE id=?", ((body["display_name"] or "").strip() or None, uid))
+    return {"ok": True}
+
+
+@router.post("/users/{uid}/password")
+def users_reset_password(uid: int, body: dict = Body(default={}), user: User = Depends(admin_user)):
+    """Give someone a new temporary password (shown once). They choose their own at the next sign-in."""
+    _target(uid)
+    password = ((body or {}).get("password") or "").strip() or auth.temporary_password()
+    auth.set_password(uid, password, must_change=True)
+    return {"password": password}
+
+
+@router.delete("/users/{uid}/home-assistant")
+def users_unlink(uid: int, user: User = Depends(admin_user)):
+    """Stop signing this account in automatically from Home Assistant."""
+    db.ex("DELETE FROM ha_links WHERE user_id=?", (uid,))
+    return {"ok": True}
+
+
+@router.put("/users/settings")
+def users_settings(body: dict = Body(...), user: User = Depends(admin_user)):
+    if "ha_auto_accounts" in body:
+        save_server_config({"ha_auto_accounts": bool(body["ha_auto_accounts"])})
+    return {"ha_auto_accounts": auth.ha_auto_accounts()}
 
 
 @router.delete("/users/{uid}")
 def users_delete(uid: int, user: User = Depends(admin_user)):
+    """Delete an account and everything in it."""
     if uid == user.id:
         raise HTTPException(400, "You can't delete yourself.")
+    row = _target(uid)
+    if row["is_admin"] and auth.admin_count(exclude=uid) == 0:
+        raise HTTPException(400, "You can't delete the only administrator.")
     with db.tx() as c:
         for f in features.load():
             if f.delete_user:
                 f.delete_user(c, uid)
-        for t in ("sessions", "devices", "settings", "notifications", "jobs"):
+        for t in ("sessions", "devices", "settings", "notifications", "jobs", "ha_links"):
             c.execute(f"DELETE FROM {t} WHERE user_id=?", (uid,))
         c.execute("DELETE FROM users WHERE id=?", (uid,))
     return {"ok": True}

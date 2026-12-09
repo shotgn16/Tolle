@@ -37,7 +37,16 @@ def _bundle_dir() -> Path:
     return Path(__file__).resolve().parent.parent.parent
 
 
-DATA_DIR = Path(os.environ.get("TOLLE_DATA_DIR") or _default_data_dir())
+def _data_dir() -> Path:
+    if os.environ.get("TOLLE_DATA_DIR"):
+        return Path(os.environ["TOLLE_DATA_DIR"])
+    # A Home Assistant app must keep everything in /data, the only folder that survives updates and is backed up.
+    if Path("/data/options.json").is_file() or os.environ.get("SUPERVISOR_TOKEN"):
+        return Path("/data")
+    return _default_data_dir()
+
+
+DATA_DIR = _data_dir()
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 (DATA_DIR / "files").mkdir(exist_ok=True)
 WEB_DIR = Path(os.environ.get("TOLLE_WEB_DIR") or _bundle_dir() / "web")
@@ -77,7 +86,9 @@ def _opt(env: str, key: str, default):
 # ---------------------------------------------------------------- how the server runs
 # Present when running as a Home Assistant add-on with homeassistant_api: true
 SUPERVISOR_TOKEN = os.environ.get("SUPERVISOR_TOKEN", "")
-IS_ADDON = bool(SUPERVISOR_TOKEN)
+# Running as a Home Assistant app: the Supervisor gives a token, run.sh says so, and the app's options file
+# exists (checked too, in case the environment didn't come through).
+IS_ADDON = bool(SUPERVISOR_TOKEN) or os.environ.get("TOLLE_ADDON") == "1" or Path("/data/options.json").is_file()
 
 # personal  – one person on this computer only (listens on 127.0.0.1)
 # shared    – this computer + your phone/tablet (listens on the network)

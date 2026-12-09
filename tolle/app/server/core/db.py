@@ -13,9 +13,13 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT UNIQUE NOT NULL COLLATE NOCASE,
-    pw_hash TEXT NOT NULL,
+    pw_hash TEXT NOT NULL,              -- empty: no password yet (an account made through Home Assistant)
     is_admin INTEGER NOT NULL DEFAULT 0,
-    created_at REAL NOT NULL
+    created_at REAL NOT NULL,
+    must_change INTEGER NOT NULL DEFAULT 0,   -- given a temporary password: choose a new one at sign-in
+    disabled INTEGER NOT NULL DEFAULT 0,      -- switched off by an admin: can't sign in
+    display_name TEXT,
+    source TEXT NOT NULL DEFAULT 'manual'     -- manual | setup | home-assistant
 );
 CREATE TABLE IF NOT EXISTS ha_links (
     ha_user_hash TEXT PRIMARY KEY,   -- hash of a Home Assistant user id (add-on only)
@@ -168,6 +172,12 @@ def init(extra_schemas: list[str] = ()) -> None:
         for sql in extra_schemas:
             if sql:
                 c.executescript(sql)
+        # Older databases: account management columns.
+        have = {r[1] for r in c.execute("PRAGMA table_info(users)")}
+        for col, ddl in (("must_change", "INTEGER NOT NULL DEFAULT 0"), ("disabled", "INTEGER NOT NULL DEFAULT 0"),
+                         ("display_name", "TEXT"), ("source", "TEXT NOT NULL DEFAULT 'manual'")):
+            if col not in have:
+                c.execute(f"ALTER TABLE users ADD COLUMN {col} {ddl}")
         # Older databases: the Tasks screen's "dismiss" column.
         if "hidden" not in {r[1] for r in c.execute("PRAGMA table_info(jobs)")}:
             c.execute("ALTER TABLE jobs ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0")

@@ -18,6 +18,7 @@ import argparse
 import getpass
 import json
 import os
+from pathlib import Path
 import sys
 
 
@@ -95,7 +96,13 @@ def cmd_serve(args) -> None:
     tls = os.path.exists(config.SSL_CERT) and os.path.exists(config.SSL_KEY)
     print(f"{config.APP_NAME} {config.VERSION} – {config.RUN_MODE} mode – "
           f"{'https' if tls else 'http'}://{config.HOST}:{config.PORT} – data in {config.DATA_DIR}", flush=True)
-    uvicorn.run(app, host=config.HOST, port=config.PORT, proxy_headers=True, forwarded_allow_ips="*",
+    if config.IS_ADDON and config.DATA_DIR != Path("/data"):
+        print(f"WARNING: running as a Home Assistant app but keeping data in {config.DATA_DIR} – it will be lost "
+              "on the next update. It should be /data.", flush=True)
+    # In Home Assistant the connection comes from the Supervisor's ingress proxy; Tolle must see that address
+    # (not the forwarded visitor's) to trust the Home Assistant sign-in. The visitor's address is still read from
+    # X-Forwarded-For where it's only shown (Settings → Devices).
+    uvicorn.run(app, host=config.HOST, port=config.PORT, proxy_headers=not config.IS_ADDON, forwarded_allow_ips="*",
                 ssl_certfile=config.SSL_CERT if tls else None, ssl_keyfile=config.SSL_KEY if tls else None,
                 log_level=os.environ.get("TOLLE_LOG_LEVEL", "info"))
 

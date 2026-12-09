@@ -4,6 +4,8 @@ import {
   aiControls, confirmDialog, errToast, field, fileRow, h, kindLabel, legend, levelPicker, modal, noteCard,
   runWithProgress, segmented, studyListItem, toast, fmtDay, mount, backLink, studyList, sectionTitle } from '../../core/ui.js';
 
+import { downloadAll, downloadStudy } from '../../core/export.js';
+
 const ACCEPT = '.pdf,.docx,.txt,.md,.markdown,.html,.htm,.png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff,image/*';
 
 // ---------------------------------------------------------------- list
@@ -25,6 +27,7 @@ export async function renderList(view) {
         h('p', {}, 'Your own notes, written here or uploaded (PDFs, Word, images, text). AI can read them, break them down and compare them with commentaries and study sites.')),
       h('div', { class: 'row' },
         h('button', { onclick: newNote }, icon('edit', 16), 'Write a note'),
+        studies.length ? h('button', { onclick: () => downloadAll() }, icon('download', 16), 'Download all') : null,
         h('a', { class: 'btn primary', href: '#/notes/upload' }, icon('upload', 16), 'Upload notes'))),
     h('div', { class: 'field' }, search), list);
   draw();
@@ -187,6 +190,7 @@ export async function renderStudy(view, id) {
       h('div', { class: 'row' },
         h('button', { onclick: () => addNote(id, reload) }, icon('plus', 16), 'Add my note'),
         h('a', { class: 'btn', href: `#/notes/upload?study=${id}` }, icon('upload', 16), 'Add files'),
+        h('button', { onclick: () => downloadStudy(s), title: 'Download your notes and the AI notes' }, icon('download', 16), 'Download'),
         h('button', {
           class: 'ghost danger',
           onclick: async () => { if (await confirmDialog('Delete this whole study, its notes and files?')) { await del(`api/studies/${id}`); location.hash = back; } },
