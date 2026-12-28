@@ -2,8 +2,9 @@ import { icon } from '../icons.js';
 import { del, get, isNative, mode, patch, post, put, saveOrShare, serverUrl, setServerUrl, token } from '../api.js';
 import * as THEME from '../theme.js';
 import { ensureModel, webgpuAvailable } from '../ondevice.js';
+import * as phone from '../local-models.js';
 import {
-  confirmDialog, errToast, fetchModels, field, fmtDate, fmtDay, h, loadSettings, modal, saveSettings, segmented, state, switchEl, toast, mount,
+  confirmDialog, currentModel, errToast, fetchModels, field, fmtDate, fmtDay, h, loadSettings, modal, saveSettings, segmented, state, switchEl, toast, mount,
 } from '../ui.js';
 import { activeFeatures } from '../registry.js';
 import { downloadAll } from '../export.js';
@@ -40,7 +41,8 @@ export async function render(view, query) {
     h('h3', {}, 'Choose your AI'),
     h('p', {}, 'Tolle needs an AI model to write studies. Pick one below and press “Save AI settings”:'),
     h('ul', {},
-      h('li', {}, h('strong', {}, 'On-device'), ' – runs on this phone or tablet, works offline after a one-off download (about 1–2 GB). Needs a recent device.'),
+      h('li', {}, h('strong', {}, 'On-device'), ' – runs on this phone or tablet and works with no internet after one download. ',
+        h('a', { href: '#/models' }, 'Choose a model to download'), '.'),
       h('li', {}, h('strong', {}, 'Ollama'), ' – a free AI on your own computer. Enter its address, e.g. http://192.168.1.20:11434.'),
       h('li', {}, h('strong', {}, 'ChatGPT, Gemini or Claude'), ' – paste an API key from the provider. The key is stored encrypted on this device.')),
     h('p', { class: 'hint' }, 'Everything else is ready to use. You can change this at any time.')) : null;
@@ -131,31 +133,50 @@ function aiTab(root) {
     gemini: () => [field('Gemini API key', inp('gemini.key', 'password'), 'Create one at aistudio.google.com.')],
     anthropic: () => [field('Anthropic API key', inp('anthropic.key', 'password', 'sk-ant-…'))],
     openai_compat: () => [field('Base URL', inp('compat.base_url', 'url', 'http://localhost:1234/v1'), 'LM Studio, LocalAI, vLLM, llama.cpp server, OpenRouter, Groq…'),
-      field('API key (if needed)', inp('compat.key', 'password'))],
+      field('API key (if needed)', inp('compat.key', 'password')),
+      mode.device() && phone.available() ? pocketPal() : null],
     ondevice: () => {
       const sel = h('select', {});
-      get('api/ai/ondevice-models').then((ms) => sel.replaceChildren(...ms.map((m) => h('option', { value: m.id, selected: m.id === s['ondevice.model'] },
-        `${m.id} – ${m.note}${m.thinking ? ' · thinking' : ''}`))));
-      sel.addEventListener('change', () => { vals['ondevice.model'] = sel.value; });
+      const cur = currentModel({ ...s, 'ai.provider': 'ondevice' });
+      fetchModels('ondevice').then((ms) => {
+        const list = ms.some((m) => m.id === cur) ? ms : [{ id: cur }, ...ms];
+        sel.replaceChildren(...list.map((m) => h('option', { value: m.id, selected: m.id === cur },
+          `${m.label || phone.label(m.id)}${m.note ? ` – ${m.note}` : ''}${m.thinking ? ' · thinking' : ''}`)));
+      }).catch(errToast);
+      // The model depends on the device, so it is remembered here as well as in your settings.
+      sel.addEventListener('change', () => { phone.choose(sel.value); if (!phone.isLocal(sel.value)) vals['ondevice.model'] = sel.value; });
       const st = h('div', { class: 'hint' });
       const test = h('button', {
-        class: 'small',
+        class: 'small ghost',
         onclick: async () => {
           test.disabled = true;
-          try { await ensureModel(sel.value || s['ondevice.model'], (m) => { st.textContent = m; }); st.textContent = 'Model ready on this device ✓'; } catch (e) { st.textContent = e.message; }
+          try { await ensureModel(sel.value, (m) => { st.textContent = m; }); st.textContent = 'Model ready on this device ✓'; } catch (e) { st.textContent = e.message; }
           test.disabled = false;
         },
-      }, 'Download & test on this device');
+      }, 'Check it starts');
       return [
-        h('p', {}, webgpuAvailable() ? '✓ WebGPU is available on this device.' : '✗ WebGPU isn’t available in this browser – on-device models won’t run here.'),
-        field('On-device model', sel, 'Runs entirely on the device you are using. The model downloads once and is cached. Image transcription needs a server provider.'),
-        test, st];
+        phone.available() || webgpuAvailable() ? null : h('p', {}, '✗ This browser can’t run AI models itself (it has no WebGPU). Use the Tolle phone app, a recent Chrome, Edge or Safari, or another provider.'),
+        field('On-device model', sel, 'Runs entirely on the device you are using, with no internet. Image transcription needs another provider.'),
+        h('div', { class: 'row' }, h('a', { class: 'btn small primary', href: '#/models' }, icon('external', 15), 'AI models – download or remove'), test), st];
     },
   };
 
+  // PocketPal (Android) can lend its loaded model to other apps on the same phone.
+  function pocketPal() {
+    return h('details', { class: 'extra' }, h('summary', {}, 'Use a model that is already in PocketPal'),
+      h('ol', {}, h('li', {}, 'In PocketPal, load a model, then turn on Settings → Local API server and turn off Auto Offload/Load.'),
+        h('li', {}, 'Press the button below, then Save AI settings and choose the model.')),
+      h('button', { class: 'small', onclick: () => {
+        vals['compat.base_url'] = 'http://127.0.0.1:8080/v1';
+        els['compat.base_url'].value = vals['compat.base_url'];
+        apply('Small model', PRESETS.small);
+      } }, 'Fill in PocketPal’s address'),
+      h('p', { class: 'hint' }, 'Android only: iPhones pause PocketPal as soon as you leave it. PocketPal’s store version sells this feature as “Plus”; the version on its GitHub page includes it. Works offline. Or download the same model straight into Tolle in Settings → AI → On-device.'));
+  }
+
   async function loadModels() {
     const p = provider.value;
-    providerFields.replaceChildren(...PFIELDS[p]());
+    providerFields.replaceChildren(...PFIELDS[p]().filter(Boolean));
     modelBlock.hidden = p === 'ondevice';
     if (p === 'ondevice') return;
     modelStatus.textContent = 'Loading models…';

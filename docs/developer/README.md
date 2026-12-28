@@ -39,6 +39,16 @@ The phone and tablet apps can also run **on their own** ("On this device only").
                                                     └─ features/<id>/local.js   each feature's endpoints and AI jobs
 ```
 
+**AI models on the phone** are separate from the on-device engine, and work with or without a server. `core/ondevice.js` picks the engine; `core/local-models.js` finds models, starts downloads and writes prompts in each model's chat format; `core/models-catalogue.js` holds the suggestions; `core/views/models.js` is the screen. The native half is the Capacitor plugin in `mobile/plugins/local-ai`:
+
+```
+mobile/plugins/local-ai/
+  cpp/                 llama.cpp behind a small C interface, shared by Android and iPhone (GGUF)
+  android/  ios/       downloads, checks, and the two engines: llama.cpp and Google's LiteRT-LM
+```
+
+The llama.cpp version is set in `android/src/main/cpp/CMakeLists.txt` and `Package.swift`, and the LiteRT-LM version in `android/build.gradle` and `Package.swift`: change them together. New kinds of model often need a newer version. `tests/device/models.mjs` tests the screen and the offline path with a simulated phone, and `tests/native/run.sh` runs the C++ core and the Android bridge on Linux with a tiny made-up model.
+
 To keep the two in step, the wording the AI sees comes from one place: `scripts/export-shared.py` writes the server's instructions, levels, defaults, book names and study sites into `app/web/core/local/shared.json` (run it after changing them; the tests fail if it's out of date). `tests/device/device-mode.mjs` checks that every prompt the engine writes is identical to the server's.
 
 ## The project

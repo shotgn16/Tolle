@@ -58,6 +58,8 @@ jobs:
           python3 tests/device/expected.py > "$RUNNER_TEMP/expected.json"
           cd tests/device && npm install --no-save --no-package-lock playwright@1.63.0 && npx playwright install --with-deps chromium
           node device-mode.mjs "$RUNNER_TEMP/expected.json" "$RUNNER_TEMP/shots"
+      - name: Test the AI models screen and offline answers (simulated phone)
+        run: cd tests/device && node models.mjs "$RUNNER_TEMP/shots/models"
       - name: Check every screen fits phones and tablets
         run: cd tests/device && node layout.mjs "$RUNNER_TEMP/shots/layout"
       - uses: actions/upload-artifact@v7
@@ -263,6 +265,11 @@ jobs:
           BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | grep -viE 'rc|preview' | sort -V | tail -1)"
           APK=$(ls out/*.apk)
           "$BT/aapt2" dump badging "$APK" | grep -E "^package:|minSdkVersion|application-label:" || true
+          # The on-device AI engines (llama.cpp for GGUF, LiteRT-LM for Google AI Edge models) must be inside.
+          unzip -l "$APK" | grep -E " lib/" | awk '{print $1, $4}'
+          for f in arm64-v8a/libtolle_llama.so arm64-v8a/libllama.so arm64-v8a/libggml-cpu-android_armv8.2_1.so arm64-v8a/liblitertlm_jni.so armeabi-v7a/libtolle_llama.so; do
+            unzip -l "$APK" "lib/$f" >/dev/null || { echo "::error::$f is missing from the APK"; exit 1; }
+          done
           if ! "$BT/apksigner" verify --verbose --print-certs "$APK" > apk-signature.txt 2>&1; then
             cat apk-signature.txt
             echo "::error::The APK's signature is not valid."
@@ -313,6 +320,10 @@ jobs:
           plutil -extract MinimumOSVersion raw -o - "$APPDIR/Info.plist"
           du -sh "$APPDIR" "$GITHUB_WORKSPACE"/out/*.ipa
           lipo -info "$APPDIR/App"
+          # The on-device AI engines (llama.cpp for GGUF, LiteRT-LM for Google AI Edge models) must be inside.
+          ls "$APPDIR/Frameworks"
+          test -d "$APPDIR/Frameworks/llama.framework" || { echo "::error::llama.framework is missing from the iOS build"; exit 1; }
+          grep -q LocalAIPlugin "$APPDIR/capacitor.config.json" || { echo "::error::The AI plugin isn't registered in the iOS build"; exit 1; }
       - uses: actions/upload-artifact@v7
         with:
           name: ios

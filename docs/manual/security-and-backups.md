@@ -30,7 +30,7 @@ What is **not** encrypted: usernames, timestamps, which Bible book/chapter a rea
 
 ## Web security headers
 
-Tolle sends a strict Content-Security-Policy (scripts only from itself plus the WebLLM CDN for on-device AI), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and no-store caching for API responses. AI output is rendered as sanitised Markdown (DOMPurify). File downloads use the auth header, never tokens in URLs.
+Tolle sends a strict Content-Security-Policy (scripts only from itself ; AI models come from Hugging Face), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and no-store caching for API responses. AI output is rendered as sanitised Markdown (DOMPurify). File downloads use the auth header, never tokens in URLs.
 
 ## AI providers
 

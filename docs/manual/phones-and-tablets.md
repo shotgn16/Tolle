@@ -19,7 +19,7 @@ Everything in Tolle works in both: study notes and uploads, passage study, insig
 3. If **Play Protect** warns that it doesn't recognise the app, tap **More details → Install anyway**. Tolle is installed directly rather than from the Play Store, so Google hasn't scanned it.
 4. Open Tolle and choose [On this device only](#using-tolle-on-its-own) or [Connect to a Tolle server](#connecting-to-your-tolle).
 
-Works on Android 7 and newer, on phones and tablets.
+Works on Android 7 and newer, on phones and tablets. On-device AI needs a 64-bit phone (nearly all since 2017), and Google AI Edge models need Android 8.
 
 > **Coming in 2027:** Google plans to require apps installed from outside the Play Store to come from registered developers on most Android phones. If installing gets harder then, the app's developer can register (free for small groups), or the app can be published on the Play Store.
 
@@ -41,20 +41,20 @@ Tolle opens full-screen like an app and does almost everything the app does. Thi
 
 **Option 3 – build it with Xcode** (for developers; see the [developer guide](../developer/building.md#iphone-and-ipad)).
 
-Works on iOS and iPadOS 15 and newer.
+Works on iOS and iPadOS 16.4 and newer (iPhone 8 and later). On older devices use option 1.
 
 ## Using Tolle on its own
 
 Tap **On this device only**. Tolle opens **Settings → AI** so you can choose which AI writes your studies:
 
-- **On-device** – the AI runs on the phone or tablet itself. Pick a model, tap **Download & test on this device**, and wait for the one-off download (about 1–2 GB, use Wi-Fi). After that it works with no internet. It needs a recent device with a capable graphics chip (for example iPhone 15 Pro or newer on iOS 26, or a recent Android flagship); if yours can't, Tolle says so – choose one of the options below instead. On-device models are smaller, so their studies are shorter and simpler; Tolle automatically uses its compact prompts for them (see [Small models](ai.md#small-models-and-modest-computers)).
+- **On-device** – the AI runs on the phone or tablet itself, with no internet. Open **AI models** and download the one marked **Best for this phone** (0.6 to 4 GB, use Wi-Fi). You can choose Google AI Edge models (as in Google's AI Edge Gallery) or GGUF models (as in PocketPal), search for others, or import a file. See [On-device](ai.md#on-device). These models are smaller than online ones, so their studies are shorter and simpler.
 - **Ollama** – a free AI on a computer at home. Choose **Ollama**, enter its address (e.g. `http://192.168.1.20:11434`) and pick a model. On that computer, Ollama must accept connections from other devices: set `OLLAMA_HOST=0.0.0.0` (the [AI guide](ai.md) shows how).
 - **ChatGPT, Gemini or Claude** – choose the provider, paste an **API key** from its website, and pick a model. You pay the provider for what you use (usually a few pence per study).
 
 Press **Save AI settings**. You can change the AI at any time, and choose a different one for a single study on its form.
 
 Good to know:
-- Passage studies, insights and note comparisons still read the study sites (StudyLight, Bible Study Tools, BibleProject…) and the Bible text over the internet, so these need a connection. Your own notes never leave the phone, except when you send them to an AI that isn't on the device.
+- Passage studies, insights and note comparisons still read the study sites (StudyLight, Bible Study Tools, BibleProject…) and the Bible text over the internet. Pages you have read before are kept, so they still work offline; see [what works with no internet](ai.md#what-works-with-no-internet). Your own notes never leave the phone, except when you send them to an AI that isn't on the device.
 - Your studies, uploads, reflections, reading history, settings and API keys are **encrypted** on the device.
 - **Make backups.** Your studies only exist on this phone. In **Settings → Account → Back up and restore**, choose a password and tap **Make a backup**, then save the file somewhere safe (Files, iCloud Drive, Google Drive). To move to a new phone, install Tolle, choose *On this device only*, and tap **Restore a backup**.
 - The daily reading reminder is a phone notification, so it arrives even when Tolle is closed. Turn it on in **Settings → Reading**.

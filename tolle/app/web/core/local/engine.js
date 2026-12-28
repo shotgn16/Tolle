@@ -85,7 +85,7 @@ function coreRoutes() {
   r('POST', 'ai/jobs/clear', () => { jobs.dismiss(); return { ok: true }; });
   r('DELETE', 'ai/jobs/:id', ({ params }) => { jobs.dismiss(params.id); return { ok: true }; });
   r('GET', 'ai/jobs/:id', ({ params }) => jobs.get(params.id));
-  r('POST', 'ai/jobs/:id/complete', ({ params, body }) => jobs.completeClient(params.id, body.text, body.thinking));
+  r('POST', 'ai/jobs/:id/complete', ({ params, body }) => jobs.completeClient(params.id, body.text, body.thinking, body.model));
   r('POST', 'ai/jobs/:id/fail', ({ params, body }) => { jobs.failClient(params.id, body.error || 'On-device model failed'); return { ok: true }; });
 
   r('GET', 'bible/books', () => booksPayload());

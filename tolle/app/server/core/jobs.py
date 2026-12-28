@@ -150,7 +150,11 @@ def _run(job_id: int, user_id: int, kind: str, params: dict) -> None:
             _set(job_id, status="client", progress="Waiting for on-device model…",
                  params_enc=enc({**params, "_meta": meta}),
                  messages_enc=enc({"messages": messages, "model": model, "thinking": thinking,
-                                   "max_tokens": out_tokens(cfg), "auto_continue": int(cfg.get("ai.auto_continue", 3) or 0)}))
+                                   "max_tokens": out_tokens(cfg), "auto_continue": int(cfg.get("ai.auto_continue", 3) or 0),
+                                   "temperature": float(cfg.get("ai.temperature") or 0.6),
+                                   "repeat_penalty": float(cfg.get("ai.repeat_penalty") or 1.12),
+                                   # nobody picked this model for this request, so a device may use its own
+                                   "default_model": not params.get("model")}))
             return
         _set(job_id, progress=f"Thinking with {model}…" if thinking else f"Writing with {model}…")
         out = chat(cfg, provider, model, messages, images=images, thinking=thinking,
@@ -242,7 +246,7 @@ def dismiss(user_id: int, job_id: int | None = None) -> None:
         db.ex("UPDATE jobs SET hidden=1 WHERE id=? AND user_id=? AND status IN ('done','error')", (job_id, user_id))
 
 
-def complete_client(user_id: int, job_id: int, text: str, thinking: str = "") -> dict:
+def complete_client(user_id: int, job_id: int, text: str, thinking: str = "", model: str = "") -> dict:
     r = db.q1("SELECT * FROM jobs WHERE id=? AND user_id=?", (job_id, user_id))
     if not r or r["status"] != "client":
         raise HTTPException(409, "This job isn't waiting for an on-device answer.")
@@ -255,7 +259,7 @@ def complete_client(user_id: int, job_id: int, text: str, thinking: str = "") ->
         text = text.rstrip() + ("\n\n*The model started repeating itself here, so Tolle cut the repeats. Try again or "
                                 "choose a lower depth for a complete answer.*")
     _, fin = KINDS[r["kind"]]
-    result = fin(user_id, params, meta, text, thinking, params.get("_model", "on-device"))
+    result = fin(user_id, params, meta, text, thinking, model or params.get("_model", "on-device"))
     _set(job_id, status="done", progress="Done", result_enc=enc(result))
     return get(user_id, job_id)
 

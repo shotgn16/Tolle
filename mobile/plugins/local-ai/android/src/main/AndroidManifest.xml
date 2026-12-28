@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <!-- LiteRT-LM is only started on phones that can run it (see LocalAIPlugin.supported). -->
+    <uses-sdk tools:overrideLibrary="com.google.ai.edge.litertlm" />
+    <application>
+        <!-- Phone makers' graphics drivers, used by LiteRT-LM when present. -->
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL-pixel.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL-car.so" android:required="false" />
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
+    </application>
+</manifest>

@@ -22,7 +22,7 @@ For access from outside your home, put it behind HTTPS (for example the NGINX Pr
 - **Ollama** – install the Ollama add-on or run Ollama on another machine, then enter its URL, e.g. `http://homeassistant.local:11434` or `http://192.168.1.50:11434`.
 - **OpenAI / Gemini / Claude** – paste an API key.
 - **OpenAI-compatible** – LM Studio, LocalAI, vLLM, OpenRouter and similar.
-- **On-device** – runs the model in your browser or phone (WebGPU). Nothing leaves the device.
+- **On-device** – runs the model in your browser or phone. In the phone apps you can choose Google AI Edge and GGUF (PocketPal) models, which work offline. Nothing leaves the device.
 
 Turn **thinking** on or off in Settings, or per request in the model picker next to each AI button.
 

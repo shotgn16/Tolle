@@ -40,3 +40,6 @@ packaging/server/dist/
 build/
 packaging/desktop/dist/
 packaging/desktop/node_modules/
+
+# test tools
+tests/device/node_modules/

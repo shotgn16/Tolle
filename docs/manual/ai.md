@@ -9,7 +9,7 @@ Tolle needs an AI model to write studies, insights and plans. The desktop setup 
 | **Google Gemini** | cloud | API key from aistudio.google.com | Gemini 2.5 / 3 (thinking budget) | yes |
 | **Anthropic Claude** | cloud | API key | extended thinking | yes |
 | **OpenAI-compatible** | anywhere | base URL (+ key) | if the server returns reasoning | depends |
-| **On-device** | the browser/phone you're using | nothing – downloads once | Qwen3 models | no |
+| **On-device** | the phone or browser you're using | choose a model; downloads once, then works offline | Gemma 4, Qwen3.5 and others marked *Thinking* | no |
 
 ## Thinking mode
 
@@ -56,7 +56,69 @@ Prompt style **Automatic** (the default) uses compact prompts for on-device mode
 
 ## On-device
 
-Uses [WebLLM](https://webllm.mlc.ai) with WebGPU (Chrome/Edge 113+, Safari 18+, recent Android/iOS WebViews). The first run downloads the model (1–2.5 GB) and caches it. Research and source fetching still happen on the server; only the writing runs on your device, so your notes and prompts never go to a cloud AI.
+The AI runs on the device in your hand. After the model has downloaded, it works with **no internet at all**, and nothing you write is sent anywhere. Open **Settings → AI → On-device → AI models**.
+
+### In the phone and tablet apps
+
+There are two kinds of model, and Tolle runs both with engines built into the app:
+
+| | Google AI Edge | GGUF |
+|---|---|---|
+| The same models as | Google AI Edge Gallery | PocketPal, LM Studio, Ollama |
+| File type | `.litertlm` | `.gguf` |
+| Runs on (Android) | graphics chip, or processor | processor |
+| Runs on (iPhone, iPad) | graphics chip, or processor | graphics chip, or processor |
+| Choice | a few dozen | thousands |
+
+**To get one:** tap **Download** on a suggestion. The one marked **Best for this phone** suits your phone's memory. Downloads carry on in the background, resume if the connection drops, and are checked before use. On an iPhone, don't swipe Tolle away until the download finishes. Your first model is put to use straight away; after that, tap **Use** to switch, or pick a model for a single request on its form. **Try it** asks a short question and shows how fast the model is on your phone.
+
+**To find others:** search Hugging Face from the same screen, choose Google AI Edge or GGUF, and tap **Choose file**. For GGUF you'll see several sizes of the same model: **Best choice** marks the usual pick. Anyone can publish on Hugging Face, so prefer names you recognise.
+
+**To use a file you already have:** tap **Import a file** and pick a `.gguf` or `.litertlm` file. Older `.task` files from Google don't work.
+
+**Which size?**
+
+| Phone memory | Good choices |
+|---|---|
+| 4 GB | Qwen3 0.6B, Gemma 3 1B, Qwen3.5 0.8B |
+| 6 GB | Qwen3.5 2B, LFM3 1.7B, SmolLM3 3B |
+| 8 GB | Gemma 4 E2B, Qwen3.5 4B |
+| 12 GB or more | Gemma 4 E4B |
+
+**Very small models get facts wrong.** The smallest ones (under about 1 GB) write fluently but often mix up people and events in the Bible: in our tests, one said Solomon built the ark. They're fine for rewording your notes or trying Tolle out. For studies, use the largest model your phone runs comfortably, and check references in the Bible reader.
+
+Some of Google's models (marked *needs a free Hugging Face account*) ask you to accept a licence first. Tolle explains how when you tap Download.
+
+**How models run** (at the bottom of the screen):
+
+- **Conversation memory** – how much the model can hold at once. Automatic uses 8,192 tokens on phones with 8 GB of memory or more, and 4,096 on others. More lets it read more of the study sites, but it takes longer and needs more memory.
+- **Run on** – graphics chip or processor. If a model closes Tolle or writes nonsense, choose **Processor only**.
+- **Processor cores** – leave on automatic unless you like experimenting.
+
+Keep Tolle on the screen while it writes; the screen stays on by itself. iPhones pause AI work when you switch to another app.
+
+### Models inside PocketPal or AI Edge Gallery
+
+Phones don't let one app read another's files, so models you downloaded there have to be downloaded in Tolle too. There is one other way, on Android: PocketPal can share its loaded model with other apps.
+
+1. In PocketPal, load a model. In its settings turn on **Local API server** and turn off **Auto Offload/Load**. (In the store version this is part of PocketPal Plus; the version on its GitHub page includes it.)
+2. In Tolle, go to **Settings → AI**, choose **OpenAI-compatible**, open **Use a model that is already in PocketPal** and tap **Fill in PocketPal's address**.
+3. Tap **Save AI settings** and choose the model.
+
+This works offline too. It doesn't work on iPhones, which pause PocketPal as soon as you leave it.
+
+### In a web browser
+
+Browsers use [WebLLM](https://webllm.mlc.ai) with WebGPU (Chrome or Edge 113+, Safari 18+). **AI models** lists everything the browser can run. The model downloads once and is kept by the browser.
+
+### What works with no internet
+
+| Works offline | Needs a connection the first time |
+|---|---|
+| Bible chat, calling, notes, the reading tracker | Bible text: chapters you've opened before stay available for 30 days or more |
+| Any AI feature, with an on-device model | Study sites: pages read before are reused |
+
+Offline, a study of a passage you've never opened is written from what the model itself knows, without the Bible text or commentaries in front of it. Small models can misquote, so check verses when you're back online.
 
 ## If a study repeats itself
 

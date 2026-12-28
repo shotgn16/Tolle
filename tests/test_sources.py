@@ -81,3 +81,42 @@ def test_prompt_lists_sources_by_kind_with_labels():
     out = sources.format_for_prompt(results)
     assert out.index("### SOURCE: Bible") < out.index("### SOURCE: StudyLight")
     assert "#### Calvin, John – Calvin's Commentary on the Bible (1840) · reformation & puritan" in out
+
+
+def test_offline_doesnt_spoil_the_cache(monkeypatch):
+    """A page that couldn't be reached is tried again next time, and never replaces a good copy."""
+    import httpx
+
+    from server.core import db, sources
+
+    class Reply:
+        def __init__(self, code, text):
+            self.status_code, self.text, self.headers = code, text, {"content-type": "text/html"}
+
+    page = Reply(200, "<article><p>" + "A long enough commentary about this passage. " * 5 + "</p></article>")
+    url, other = "https://example.test/john/3", "https://example.test/john/4"
+    calls = []
+
+    def answer(reply):
+        def get(u, **_):
+            calls.append(u)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+        monkeypatch.setattr(sources._client, "get", get)
+
+    db.init() if hasattr(db, "init") else None
+    answer(httpx.ConnectError("no internet"))
+    assert sources.fetch(url)[0] is False
+    answer(page)
+    assert sources.fetch(url)[0] is True                       # tried again straight away
+    db.ex("UPDATE source_cache SET fetched_at=0 WHERE url=?", (url,))
+    answer(httpx.ConnectError("no internet"))
+    ok, text = sources.fetch(url)
+    assert ok and "commentary" in text                         # offline: the older copy is used
+    answer(Reply(503, "busy"))
+    assert sources.fetch(other)[0] is False
+    answer(Reply(404, "no"))
+    assert sources.fetch(other)[0] is False
+    n = len(calls)
+    assert sources.fetch(other)[0] is False and len(calls) == n   # "not found" is remembered

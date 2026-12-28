@@ -260,7 +260,8 @@ def ai_job_get(job_id: int, user: User = Depends(current_user)):
 
 @router.post("/ai/jobs/{job_id}/complete")
 def ai_job_complete(job_id: int, body: dict = Body(...), user: User = Depends(current_user)):
-    return jobs.complete_client(user.id, job_id, body.get("text", ""), body.get("thinking", ""))
+    return jobs.complete_client(user.id, job_id, body.get("text", ""), body.get("thinking", ""),
+                                str(body.get("model") or "")[:120])
 
 
 @router.post("/ai/jobs/{job_id}/fail")
