@@ -14,7 +14,7 @@ jobs:
         shell: bash
         run: |
           PY=$(command -v python3 || command -v python)
-          "$PY" scripts/set-version.py ""
+          "$PY" scripts/set-version.py
       - uses: actions/setup-node@v7
         with:
           node-version: 22
