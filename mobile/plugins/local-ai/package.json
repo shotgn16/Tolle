@@ -1,0 +1,14 @@
+{
+  "name": "tolle-local-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Runs AI models on the phone for Tolle: GGUF models with llama.cpp and .litertlm models with Google's LiteRT-LM",
+  "license": "MIT",
+  "capacitor": {
+    "ios": { "src": "ios" },
+    "android": { "src": "android" }
+  },
+  "peerDependencies": {
+    "@capacitor/core": ">=8.0.0"
+  }
+}

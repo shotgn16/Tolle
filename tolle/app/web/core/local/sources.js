@@ -27,9 +27,15 @@ function extractBibleApi(data) {
   return (data && data.text) || '';
 }
 
+/** The site answered that it doesn't have the page (as opposed to: couldn't be reached, or was busy). */
+const settled = (text) => !/^(HTTP (5\d\d|429|408)$|Couldn't connect|This device is offline)/.test(text || '');
+
 export async function fetchPage(url, force = false) {
   const hit = db.all('source_cache', (r) => r.url === url)[0];
-  if (hit && !force && Date.now() - hit.fetched_at < CACHE_TTL) return [!!hit.ok, hit.text || ''];
+  // Only good pages and "not found" answers are kept; a page that couldn't be reached is tried again next time.
+  if (hit && !force && Date.now() - hit.fetched_at < CACHE_TTL && (hit.ok || settled(hit.text))) return [!!hit.ok, hit.text || ''];
+  const older = hit?.ok ? [true, hit.text] : null;     // offline: an older copy is better than none
+  if (navigator.onLine === false) return older || [false, 'This device is offline.'];
   let ok = false;
   let text = '';
   try {
@@ -38,7 +44,8 @@ export async function fetchPage(url, force = false) {
       text = (url.includes('bible-api.com') || typeof r.data === 'object') ? extractBibleApi(r.data) : extractHtml(r.text);
       ok = text.length > 40;
     } else text = `HTTP ${r.status}`;
-  } catch (e) { text = e.message; }
+    if (!ok && r.status !== 200 && !settled(text)) return older || [false, text];
+  } catch (e) { return older || [false, e.message]; }
   if (hit) db.update('source_cache', hit.id, { fetched_at: Date.now(), ok: ok ? 1 : 0, text });
   else db.insert('source_cache', { url, fetched_at: Date.now(), ok: ok ? 1 : 0, text });
   const all = db.all('source_cache');

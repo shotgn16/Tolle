@@ -5,9 +5,11 @@ import { BRAND } from './brand.js';
 import { icon } from './icons.js';
 import { applyRemembered, applyTheme, themeFromSettings } from './theme.js';
 import { activeFeatures, setEnabled } from './registry.js';
-import { h, toast, errToast, loadSettings, state, field } from './ui.js';
+import { currentModel, h, toast, errToast, loadSettings, state, field } from './ui.js';
+import { label as modelLabel } from './local-models.js';
 import * as dashboard from './views/dashboard.js';
 import * as settingsView from './views/settings.js';
+import * as modelsView from './views/models.js';
 import * as tasksView from './views/tasks.js';
 
 const view = document.getElementById('view');
@@ -50,6 +52,7 @@ function buildNav() {
     [/^\/?$/, 'dashboard', (v) => dashboard.render(v)],
     ...activeFeatures().flatMap((f) => f.routes || []),
     [/^\/tasks$/, 'tasks', (v) => tasksView.render(v)],
+    [/^\/models$/, 'settings', (v) => modelsView.render(v)],
     [/^\/settings$/, 'settings', (v, m, q) => settingsView.render(v, q)],
   ];
 }
@@ -104,7 +107,7 @@ applyRemembered();   // the colours used last time, before settings arrive
 export function refreshChip() {
   const s = state.settings;
   if (!s) return;
-  const model = s['ai.provider'] === 'ondevice' ? s['ondevice.model'] : s['ai.model'];
+  const model = modelLabel(currentModel(s));
   const text = `${(state.providers[s['ai.provider']] || '').split(' (')[0]}${model ? ' · ' + model : ''}${s['ai.thinking'] ? ' · thinking' : ''}`;
   const chip = document.getElementById('ai-chip');
   chip.className = 'chip ai';

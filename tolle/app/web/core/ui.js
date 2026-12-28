@@ -1,6 +1,7 @@
 // Small DOM toolkit and shared components.
 import { get, openFile, del, post, runJob } from './api.js';
 import { icon } from './icons.js';
+import * as phone from './local-models.js';
 
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
@@ -135,15 +136,33 @@ export function levelPicker(value) {
 const modelCache = {};
 export async function fetchModels(provider, force = false) {
   if (!modelCache[provider] || force) {
-    modelCache[provider] = (await get(`api/ai/models?provider=${encodeURIComponent(provider)}`)).models;
+    const listed = (await get(`api/ai/models?provider=${encodeURIComponent(provider)}`)).models;
+    if (provider === 'ondevice') return onDeviceModels(listed);    // changes as you download, so not remembered
+    modelCache[provider] = listed;
   }
   return modelCache[provider];
+}
+
+/** On-device choices here: the models on this phone, or the browser ones where the browser can run them. */
+async function onDeviceModels(listed) {
+  const mine = (await phone.installed().catch(() => [])).filter((m) => m.state === 'ready')
+    .map((m) => ({ id: m.id, label: phone.label(m.id), thinking: m.thinking || null, vision: false }));
+  const chosen = phone.chosen();
+  const extra = chosen && !phone.isLocal(chosen) && !listed.some((m) => m.id === chosen) ? [{ id: chosen }] : [];
+  return [...mine, ...(phone.available() && !navigator.gpu ? [] : [...extra, ...listed])];
+}
+
+/** The model that answers by default on this device. */
+export function currentModel(s = state.settings) {
+  if (s['ai.provider'] !== 'ondevice') return s['ai.model'];
+  const mine = phone.chosen();
+  return mine && (phone.available() || !phone.isLocal(mine)) ? mine : s['ondevice.model'];
 }
 
 export function aiControls() {
   const s = state.settings;
   let provider = s['ai.provider'];
-  const defaultModel = () => (provider === 'ondevice' ? s['ondevice.model'] : s['ai.model']);
+  const defaultModel = () => currentModel({ ...s, 'ai.provider': provider });
   const provSel = h('select', { 'aria-label': 'AI provider' },
     Object.entries(state.providers).map(([k, v]) => h('option', { value: k, selected: k === provider }, v.split(' (')[0])));
   const modelSel = h('select', { 'aria-label': 'Model' });
@@ -151,14 +170,14 @@ export function aiControls() {
   const status = h('small', { class: 'muted' });
   async function loadModels() {
     const dm = provider === s['ai.provider'] ? defaultModel() : '';
-    modelSel.replaceChildren(h('option', { value: dm }, dm || 'Loading models…'));
+    modelSel.replaceChildren(h('option', { value: dm }, phone.label(dm) || 'Loading models…'));
     try {
       const models = await fetchModels(provider);
       const ids = models.map((m) => m.id);
       if (dm && !ids.includes(dm)) ids.unshift(dm);
       modelSel.replaceChildren(...ids.map((id) => {
         const m = models.find((x) => x.id === id) || {};
-        return h('option', { value: id, selected: id === dm }, id + (m.thinking ? '  · thinking' : ''));
+        return h('option', { value: id, selected: id === dm }, (m.label || phone.label(id)) + (m.thinking ? '  · thinking' : ''));
       }));
       status.textContent = '';
     } catch (e) {

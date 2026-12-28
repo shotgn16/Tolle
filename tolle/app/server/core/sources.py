@@ -41,10 +41,17 @@ def _extract_bible_api(raw: str) -> str:
     return data.get("text", "")
 
 
+def _settled(text: str) -> bool:
+    """The site answered that it doesn't have the page (as opposed to: couldn't be reached, or was busy)."""
+    return not re.match(r"HTTP (5\d\d|429|408)$|\w*(Error|Timeout|Exception|Redirects): ", text)
+
+
 def fetch(url: str, force: bool = False) -> tuple[bool, str]:
     row = db.q1("SELECT * FROM source_cache WHERE url=?", (url,))
-    if row and not force and time.time() - row["fetched_at"] < CACHE_TTL:
-        return bool(row["ok"]), dec(row["text_enc"]) or ""
+    old = (dec(row["text_enc"]) or "") if row else ""
+    # Only good pages and "not found" answers are kept; a page that couldn't be reached is tried again next time.
+    if row and not force and time.time() - row["fetched_at"] < CACHE_TTL and (row["ok"] or _settled(old)):
+        return bool(row["ok"]), old
     ok, text = False, ""
     try:
         resp = _client.get(url)
@@ -59,6 +66,8 @@ def fetch(url: str, force: bool = False) -> tuple[bool, str]:
             text = f"HTTP {resp.status_code}"
     except Exception as exc:  # network problems shouldn't kill a study
         text = f"{type(exc).__name__}: {exc}"
+    if not ok and not _settled(text):
+        return (True, old) if row and row["ok"] else (False, text)   # offline: an older copy is better than none
     db.ex(
         "INSERT INTO source_cache(url,fetched_at,ok,text_enc) VALUES(?,?,?,?) "
         "ON CONFLICT(url) DO UPDATE SET fetched_at=excluded.fetched_at, ok=excluded.ok, text_enc=excluded.text_enc",

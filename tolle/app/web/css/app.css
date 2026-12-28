@@ -384,3 +384,37 @@ table.simple tr:last-child td { border-bottom: 0; }
 .person-actions { flex-wrap: wrap; gap: 6px; }
 .temp-password { font-size: 1.15em; padding: 3px 8px; border-radius: 6px; background: var(--soft, rgba(127,127,127,.12)); user-select: all; letter-spacing: .04em; }
 .ha-choice p { margin-top: 0; }
+
+/* ---------- AI models ---------- */
+.models h2 { margin: 28px 0 10px; font-size: 1.1rem; }
+.models .model-device { margin: 0 0 4px; }
+.model-tools { margin: 12px 0; justify-content: space-between; }
+.model-row, .model-found { align-items: center; }
+.model-row small, .model-found small { overflow-wrap: anywhere; }
+.model-row .grow, .model-found .grow, .model-file .grow, .model-main { min-width: 0; flex: 1; }
+.model-row .t, .model-found .t { overflow-wrap: anywhere; }
+.model-actions { display: flex; gap: 6px; align-items: center; flex: none; flex-wrap: wrap; justify-content: flex-end; }
+.model-bar { height: 6px; border-radius: 99px; background: var(--surface-2); margin-top: 8px; overflow: hidden; }
+.model-bar i { display: block; height: 100%; background: var(--brand); border-radius: 99px; transition: width .4s; }
+.model-card { display: flex; gap: 16px; align-items: center; padding: 16px 18px; margin-top: 10px !important; }
+.model-card.best { border-color: var(--brand); }
+.model-card p { margin: 6px 0; }
+.model-card button, .model-card > .chip { flex: none; }
+.model-title { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.model-fit { display: block; color: var(--ink-2); font-weight: 600; }
+.model-error { color: var(--danger); }
+.model-search { margin-top: 12px; flex-wrap: nowrap; }
+.model-files { display: grid; gap: 2px; }
+.model-files:not(:empty) { margin-top: 8px; }
+.model-file { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.model-file .chip { margin-left: 8px; }
+.model-options summary { font-weight: 600; cursor: pointer; }
+.model-options[open] summary { margin-bottom: 16px; }
+.models .card + .list, .models .card + div > .list { margin-top: 12px; }
+@media (max-width: 480px) {
+  .model-row { flex-wrap: wrap; }
+  .model-row .grow { flex-basis: 100%; }
+  .model-row .model-actions { width: 100%; justify-content: flex-start; }
+  .model-card { flex-wrap: wrap; }
+  .model-main { flex-basis: 100%; }
+}

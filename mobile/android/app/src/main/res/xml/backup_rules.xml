@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older: leave AI models (gigabytes, easy to download again) and the access token out of phone backups. -->
+<full-backup-content>
+    <exclude domain="external" path="models/" />
+    <exclude domain="sharedpref" path="tolle_local_ai.xml" />
+</full-backup-content>

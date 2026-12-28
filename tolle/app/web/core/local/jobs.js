@@ -11,6 +11,7 @@ import { adaptMessages, compact, systemBase } from './prompts.js';
 import { clean } from './repetition.js';
 import * as settings from './settings.js';
 import { db } from './store.js';
+import { options as phoneOptions } from '../local-models.js';
 
 const KINDS = {};
 const OWNER = {};
@@ -32,7 +33,11 @@ export const levelName = (params) => settings.LEVELS[level(params)];
 /** Source text to send: the setting, but never more than fits the model (same rules as the server). */
 export function budget(cfg, provider) {
   const b = parseInt(cfg['ai.context_chars'], 10) || 40000;
-  if (provider === 'ondevice') return Math.min(b, 9000);
+  if (provider === 'ondevice') {
+    // Phones read slowly, so stay small unless you gave the model a larger conversation memory on purpose.
+    const ctx = parseInt(phoneOptions().context, 10) || 0;
+    return Math.min(b, ctx > 8192 ? Math.floor((ctx - Math.min(4096, outTokens(cfg)) - 1200) * 3) : 9000);
+  }
   if (provider === 'ollama') {
     const ctx = parseInt(cfg['ollama.num_ctx'], 10) || 16384;
     const fits = Math.floor((ctx - outTokens(cfg) - 2500) * 3.2);
@@ -98,7 +103,8 @@ async function run(id, kind, params) {
     const messages = adaptMessages(cfg, prepared.messages);
     if (provider === 'ondevice') {
       set(id, { status: 'client', progress: 'Waiting for on-device model…', params, meta,
-        client: { messages, model, thinking, max_tokens: outTokens(cfg), auto_continue: continueRounds(cfg) } });
+        client: { messages, model, thinking, max_tokens: outTokens(cfg), auto_continue: continueRounds(cfg),
+          temperature: parseFloat(cfg['ai.temperature']) || 0.6, repeat_penalty: parseFloat(cfg['ai.repeat_penalty']) || 1.12, default_model: !params.model } });
       return;
     }
     set(id, { progress: thinking ? `Thinking with ${model}…` : `Writing with ${model}…` });
@@ -152,13 +158,13 @@ export function dismiss(id = null) {
   for (const j of db.all('jobs', (x) => !x.hidden && finished(x) && (id == null || x.id === Number(id)))) set(j.id, { hidden: true });
 }
 
-export async function completeClient(id, text, thinking = '') {
+export async function completeClient(id, text, thinking = '', model = '') {
   const j = db.get('jobs', Number(id));
   if (!j || j.status !== 'client') throw Object.assign(new Error("This job isn't waiting for an on-device answer."), { status: 409 });
   if (!(text || '').trim()) throw Object.assign(new Error('Empty answer.'), { status: 400 });
   let [cleaned, changed] = clean(text);
   if (changed) cleaned = `${cleaned.trimEnd()}\n\n*The model started repeating itself here, so Tolle cut the repeats. Try again or choose a lower depth for a complete answer.*`;
-  const result = await KINDS[j.kind][1]({ params: j.params, meta: j.meta, text: cleaned, thinking, model: j.params._model || 'on-device' });
+  const result = await KINDS[j.kind][1]({ params: j.params, meta: j.meta, text: cleaned, thinking, model: model || j.params._model || 'on-device' });
   set(j.id, { status: 'done', progress: 'Done', result, client: null });
   return get(id);
 }
