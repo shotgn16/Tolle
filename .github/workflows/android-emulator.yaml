@@ -1,0 +1,62 @@
+# Installs the real Android app on an emulator and runs real models in it, online and in airplane mode.
+# Run it by hand after changing the AI engines or their versions: Actions → "Android emulator" → Run workflow.
+name: Android emulator
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [offline-ai-models]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v4
+      - name: Build the app for the emulator
+        working-directory: mobile
+        run: |
+          npm ci
+          npm run copy-web
+          npx cap sync android
+          cd android && chmod +x gradlew && ./gradlew assembleDebug -PtolleAbis=x86_64 --no-daemon
+      - name: Test tools
+        run: cd tests/device && npm install --no-save --no-package-lock playwright@1.63.0
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          cores: 4
+          ram-size: 6144M
+          disk-size: 12G
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: |
+            adb install mobile/android/app/build/outputs/apk/debug/app-debug.apk
+            adb logcat -c
+            adb shell am start -n io.github.shotgn16.tolle/.MainActivity
+            node tests/device/emulator.mjs "$RUNNER_TEMP/shots" || { adb logcat -d | grep -iE 'tolle|llama|ggml|litert|AndroidRuntime|DEBUG|Capacitor' | tail -150; exit 1; }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: emulator-screenshots
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
