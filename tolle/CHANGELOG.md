@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.7.0
+
+**Choose your own offline AI models, on your phone**
+- New **AI models** screen (**Settings → AI → On-device**) in the Android, iPhone and iPad apps. Download a
+  model once and it works with no internet.
+- **Google AI Edge models** – the same files as Google AI Edge Gallery, such as Gemma 4 E2B and E4B, run with
+  Google's own engine on the graphics chip or processor.
+- **GGUF models** – the kind PocketPal uses: Qwen, Llama, Gemma, Phi, Mistral, Granite and thousands more,
+  run with llama.cpp.
+- Suggestions suited to your phone's memory, a search of Hugging Face, and import of model files you already
+  have. Downloads continue in the background, resume after a lost connection, and are checked before use.
+- **Try it** shows an answer and the model's speed on your phone. You can set the conversation memory, the
+  graphics chip or processor, and the number of cores.
+- On Android, Tolle can also use the model that is loaded in PocketPal, through PocketPal's local API server.
+- In web browsers, on-device AI now offers every model the browser can run, not just five.
+
+**Better offline**
+- Fixed: if a study site couldn't be reached once, Tolle remembered it as missing for 30 days. Pages are now
+  tried again next time, and an older copy is used while you're offline.
+- With no connection, studies start straight away instead of waiting for each site.
+
+**Please note**
+- The iPhone and iPad app now needs iOS 16.4 or newer.
+- The apps are larger, because they contain the two AI engines.
+
 ## 0.6.0
 
 **Your data stays put in Home Assistant**

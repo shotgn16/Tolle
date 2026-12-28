@@ -15,7 +15,7 @@ Open **Settings → AI**:
 1. Choose a **provider**:
    - **Ollama**: free and private, running on your computer or another one on your network.
    - **OpenAI (ChatGPT)**, **Google Gemini** or **Anthropic Claude**: paste an API key from the provider.
-   - **On-device**: runs a small model inside the app on this device.
+   - **On-device**: runs a model inside the app on this device, with no internet. Tap **AI models** to choose and download one.
 2. Click **Save and refresh**, then pick a **default model**.
 3. Turn **Thinking** on if your model supports it and you want deeper (slower) answers.
 

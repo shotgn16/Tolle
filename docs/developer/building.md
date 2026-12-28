@@ -28,7 +28,7 @@ Pushing to `main` (without a tag) runs the tests and publishes the Docker and Ho
 
 If one platform fails to build, the release still publishes everything else. Fix it and run the workflow again with the same version to add the missing files.
 
-Before building, the workflow also tests the phone app running on its own (`tests/device/device-mode.mjs`) in a headless browser: every feature against fake study sites and a fake Ollama, with the prompts checked word-for-word against the server's. Its screenshots are attached to the run.
+Before building, the workflow also tests the phone app running on its own (`tests/device/device-mode.mjs`) in a headless browser: every feature against fake study sites and a fake Ollama, with the prompts checked word-for-word against the server's. `tests/device/models.mjs` does the same for the AI models screen, with a simulated phone. Its screenshots are attached to the run. The Android build compiles llama.cpp, which adds a few minutes.
 
 ## Signing
 

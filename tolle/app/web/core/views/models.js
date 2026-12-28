@@ -96,7 +96,7 @@ async function phoneScreen(root) {
   /** Start a download, with a warning first when the model is too big for this phone. */
   async function start(go, bytes = 0, name = '') {
     if (phone.fit(bytes, info) === 'big' && !await confirmDialog(`${name} is ${size(bytes)}. This phone has ${Math.round(info.memory / 1024 ** 3)} GB of memory, so it probably won’t start. Download it anyway?`, 'Download')) return;
-    try { await go(); toast('Download started. You can leave this screen or close Tolle.'); } catch (e) { errToast(e); }
+    try { await go(); toast(info.platform === 'ios' ? 'Download started. You can use other apps, but don’t swipe Tolle away until it finishes.' : 'Download started. You can leave this screen or close Tolle.'); } catch (e) { errToast(e); }
     refresh();
   }
 
