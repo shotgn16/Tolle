@@ -85,6 +85,8 @@ There are two kinds of model, and Tolle runs both with engines built into the ap
 | 8 GB | Gemma 4 E2B, Qwen3.5 4B |
 | 12 GB or more | Gemma 4 E4B |
 
+**Very small models get facts wrong.** The smallest ones (under about 1 GB) write fluently but often mix up people and events in the Bible: in our tests, one said Solomon built the ark. They're fine for rewording your notes or trying Tolle out. For studies, use the largest model your phone runs comfortably, and check references in the Bible reader.
+
 Some of Google's models (marked *needs a free Hugging Face account*) ask you to accept a licence first. Tolle explains how when you tap Download.
 
 **How models run** (at the bottom of the screen):

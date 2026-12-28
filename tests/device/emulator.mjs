@@ -56,9 +56,10 @@ async function fetchModel(name, kind, repo, match) {
     await sleep(2000);
   }
 }
-const ask = (id, extra = {}) => inPage(`let pieces = 0;
-  try { const r = await m.generate(a.id, [{ role: 'system', content: 'Answer in one short sentence.' }, { role: 'user', content: 'In the Bible, who built the ark?' }],
-    { maxTokens: 200, temperature: 0.2, onText: () => { pieces += 1; }, ...a.extra }); return { ...r, pieces }; } catch (e) { return { error: e.message }; }`, { id, extra });
+// Questions any model can answer: this tests the app, not how much a tiny model knows about the Bible.
+const ask = (id, extra = {}, question = 'What is the capital of France?') => inPage(`let pieces = 0;
+  try { const r = await m.generate(a.id, [{ role: 'system', content: 'You are a helpful assistant.' }, { role: 'user', content: a.question }],
+    { maxTokens: 200, temperature: 0.2, onText: () => { pieces += 1; }, ...a.extra }); return { ...r, pieces }; } catch (e) { return { error: e.message }; }`, { id, extra, question });
 const says = (r) => (r.error ? `ERROR ${r.error}` : `“${r.text.replace(/\s+/g, ' ').slice(0, 160)}” [${r.reason}, ${r.tokens} tokens, ${(r.tokens / (r.writeMs / 1000)).toFixed(1)}/s, ${r.backend}]`);
 
 const models = [];
@@ -70,11 +71,11 @@ for (const [name, kind, repo, match] of [
   if (!id) continue;
   models.push(id);
   const r = await ask(id);
-  ok(/noah/i.test(r.text || ''), `answers: ${says(r)}`);
+  ok(/paris/i.test(r.text || ''), `answers: ${says(r)}`);
   ok(r.pieces >= 2, `the answer appears while it is being written (${r.pieces} updates)`);
   const t = await ask(id, { thinking: true, maxTokens: 700 });
   ok(!t.error && (t.thinking || '').length > 20 && !/<\/?think>/.test(t.text), `thinking is kept apart (${(t.thinking || '').length} characters of reasoning): ${says(t)}`);
-  const s = await ask(id, { maxTokens: 12 });
+  const s = await ask(id, { maxTokens: 12 }, 'Write the numbers from one to fifty as words, separated by commas.');
   ok(s.reason === 'length', `notices when an answer is cut off (${s.reason}, ${s.tokens} tokens)`);
 }
 await inPage('location.reload(); return 1;').catch(() => {});
@@ -87,7 +88,7 @@ console.log('Airplane mode');
 adb('shell cmd connectivity airplane-mode enable');
 await sleep(4000);
 ok(await page.evaluate(() => fetch('https://huggingface.co/api/models?limit=1').then(() => false, () => true)), 'the phone really is offline');
-for (const id of models) { const r = await ask(id); ok(/noah/i.test(r.text || ''), `${id}: ${says(r)}`); }
+for (const id of models) { const r = await ask(id); ok(/paris/i.test(r.text || ''), `${id}: ${says(r)}`); }
 const chat = await inPage(`m.choose(a); await api.put('api/settings', { 'ai.provider': 'ondevice', 'ondevice.model': a, 'ai.thinking': false, 'ai.max_output_tokens': 600, 'ai.auto_continue': 0 });
   try { const t0 = Date.now(); const r = (await api.runJob('insight', { mode: 'life', query: 'worry', level: 'intro' })).result; const s = await api.get('api/studies/' + r.study_id);
     return { text: s.entries[0].content, model: s.entries[0].meta.model, secs: Math.round((Date.now() - t0) / 1000) }; } catch (e) { return { error: e.message }; }`, models[0]);

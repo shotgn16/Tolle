@@ -121,6 +121,7 @@ async function phoneScreen(root) {
             m === best ? h('span', { class: 'chip ok' }, 'Best for this phone') : null, m.thinking ? h('span', { class: 'chip ai' }, 'Thinking') : null),
           h('p', {}, m.note),
           h('small', { class: 'muted' }, `${size(f.size)} · ${m.licence} licence${m.account ? ' · needs a free Hugging Face account' : ''}`),
+          m.rank <= 1 ? h('small', { class: 'model-fit' }, 'Very small models often get Bible facts wrong. Check what it tells you.') : null,
           fit ? h('small', { class: 'model-fit' }, `${fit[0]}. ${fit[1]}`) : null),
         got ? h('span', { class: 'chip' }, got.state === 'ready' ? 'On this device' : got.state === 'error' ? 'See above' : 'On its way')
           : h('button', { class: m === best ? 'primary' : '', onclick: async () => {
