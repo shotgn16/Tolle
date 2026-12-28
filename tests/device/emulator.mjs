@@ -27,11 +27,14 @@ const inPage = (src, a) => page.evaluate(async ([s, x]) => {
   return new Function('m', 'api', 'a', `return (async () => { ${s} })();`)(m, api, x);
 }, [src, a]);
 
+// Playwright can misjudge an emulator WebView's visible area right after launch, so tap through the page itself.
+const tap = (text) => page.evaluate((t) => [...document.querySelectorAll('a, button')].find((e) => e.textContent.includes(t)).click(), text);
+
 console.log('Start');
 await page.waitForSelector('.choices', { timeout: 60000 });
-await page.click('text=On this device only');
+await tap('On this device only');
 await page.waitForSelector('.welcome-ai a[href="#/models"]', { timeout: 60000 });
-await page.click('.welcome-ai a[href="#/models"]');
+await tap('Choose a model to download');
 await page.waitForSelector('.model-card', { timeout: 30000 });
 const info = await inPage('return m.deviceInfo();');
 console.log('   ', JSON.stringify(info));
