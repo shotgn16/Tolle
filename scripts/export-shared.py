@@ -30,6 +30,9 @@ def build() -> dict:
     from server.core.ai.providers import ONDEVICE_MODELS, PROVIDERS
     from server.core.bible import BOOKS, NAB_CODES, biblehub_slug
     from server.core.config import VERSION
+    from server.core import open_bibles
+    from server.core.verse_counts import VERSES
+    from server.features.offline import catalogue, worker
 
     loaded = features.load()            # registers every feature's instructions and default settings
     from server.features.builder import prompts as builder
@@ -67,6 +70,12 @@ def build() -> dict:
         "insight_modes": insights.INSIGHT_MODES,
         "chat_starters": chat.STARTERS,
         "ask_depths": ask.DEPTHS,
+        "offline": {
+            "bibles": open_bibles.FILES, "bibles_url": open_bibles.BASE, "usfx": open_bibles._USFX, "osis": open_bibles._OSIS,
+            "verses": {b: " ".join(map(str, v)) for b, v in VERSES.items()}, "topics": list(catalogue.TOPICS), "page_kb": catalogue.PAGE_KB,
+            "days": catalogue.DAYS, "delay": catalogue.DELAY, "api_delay": catalogue.API_DELAY, "bible_kb": catalogue.BIBLE_KB,
+            "retry": worker.RETRY, "give_up": worker.GIVE_UP, "every": worker.EVERY,
+        },
     }
 
 

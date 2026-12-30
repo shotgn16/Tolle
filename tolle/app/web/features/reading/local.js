@@ -140,5 +140,7 @@ export function register(engine) {
     if (Object.keys(changed).some((k) => k.startsWith('tracker.'))) scheduleReminder();
   });
   engine.summary(() => ({ tracker: stats(7) }));
+  engine.activity((since) => db.all('reading_sessions', (x) => x.started_at >= since && x.book && counts(x))
+    .map((x) => ({ book: x.book, chapter: x.chapter, at: x.started_at })));
   scheduleReminder();
 }

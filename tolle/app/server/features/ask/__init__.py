@@ -50,7 +50,7 @@ def prepare(user_id, params, cfg, progress):
     budget = jobs.budget(cfg, params["_provider"])
     if LIMITS[depth][1]:
         budget = min(budget, LIMITS[depth][1])
-    results = sources.gather(refs, srcs, cfg["bible.translation"], budget, progress)
+    results = sources.gather(refs, srcs, cfg["bible.translation"], budget, progress, user_id=user_id)
     names = [r["display"] for r in refs]
     msgs = [jobs.system_message(cfg), {"role": "user", "content": prompts.ask(
         question, depth, names, sources.format_for_prompt(results), earlier)}]

@@ -58,6 +58,7 @@ jobs:
           python3 tests/device/expected.py > "$RUNNER_TEMP/expected.json"
           cd tests/device && npm install --no-save --no-package-lock playwright@1.63.0 && npx playwright install --with-deps chromium
           node device-mode.mjs "$RUNNER_TEMP/expected.json" "$RUNNER_TEMP/shots"
+          node offline.mjs "$RUNNER_TEMP/expected.json" "$RUNNER_TEMP/shots/offline"
       - name: Test the AI models screen and offline answers (simulated phone)
         run: cd tests/device && node models.mjs "$RUNNER_TEMP/shots/models"
       - name: Check every screen fits phones and tablets

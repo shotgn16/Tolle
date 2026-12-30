@@ -164,6 +164,12 @@ export function register(engine) {
     ],
   });
 
+  // Which books your studies, questions and notes are about (each note or answer counts once per book).
+  engine.activity((since) => db.all('entries', (e) => e.created_at >= since && e.type !== 'question').flatMap((e) => {
+    const text = e.author === 'ai' ? (e.meta?.refs || []).join('; ') : `${e.title}\n${(e.content || '').slice(0, 4000)}`;
+    return parseRefs(text, 8).map((r) => ({ book: r.book, chapter: r.chapter, at: e.created_at, key: `note ${e.id}` }));
+  }));
+
   engine.summary(() => {
     const all = db.all('studies');
     const counts = {};

@@ -4,6 +4,10 @@ Sources are URL templates the user can edit in Settings → Sources, so a site
 changing its URL layout never breaks the app permanently. Pages are cached for
 30 days to keep load on those sites low; results are always linked back to the
 original page in the AI output.
+
+Pages a person has saved in their offline library (core/offline.py) come before
+all of that, unless they choose otherwise. ``read`` decides, and says where each
+text came from:  offline (their saved copy) | cache (a recent copy) | online | none
 """
 import json
 import re
@@ -13,8 +17,8 @@ from concurrent.futures import ThreadPoolExecutor
 import httpx
 from bs4 import BeautifulSoup
 
-from . import db, source_parsers
-from .bible import BOOK_BY_NAME, template_vars
+from . import db, offline, open_bibles, source_parsers
+from .bible import BOOK_BY_NAME, parse_refs, template_vars
 from .crypto import dec, enc
 
 CACHE_TTL = 30 * 86400
@@ -46,57 +50,115 @@ def _settled(text: str) -> bool:
     return not re.match(r"HTTP (5\d\d|429|408)$|\w*(Error|Timeout|Exception|Redirects): ", text)
 
 
+def read_page(resp, url: str) -> tuple[bool, str]:
+    """The readable text of an answer from a site: (found, text)."""
+    if resp.status_code != 200:
+        return False, f"HTTP {resp.status_code}"
+    ctype = resp.headers.get("content-type", "")
+    text = _extract_bible_api(resp.text) if "bible-api.com" in url or "json" in ctype else _extract_html(resp.text)
+    return len(text) > 40, text
+
+
+def cached(url: str) -> dict | None:
+    """The recent copy of a page, if there is one that's still fresh."""
+    row = db.q1("SELECT * FROM source_cache WHERE url=?", (url,))
+    if row and row["ok"] and time.time() - row["fetched_at"] < CACHE_TTL:
+        return {"text": dec(row["text_enc"]) or "", "at": row["fetched_at"]}
+    return None
+
+
 def fetch(url: str, force: bool = False) -> tuple[bool, str]:
+    r = fetch_info(url, force)
+    return r["ok"], r["text"]
+
+
+def fetch_info(url: str, force: bool = False) -> dict:
+    """{ok, text, origin: online | cache | none, at}"""
+    def out(ok, text, origin, at=None):
+        return {"ok": ok, "text": text, "origin": origin if ok else "none", "at": at}
+
     row = db.q1("SELECT * FROM source_cache WHERE url=?", (url,))
     old = (dec(row["text_enc"]) or "") if row else ""
     # Only good pages and "not found" answers are kept; a page that couldn't be reached is tried again next time.
     if row and not force and time.time() - row["fetched_at"] < CACHE_TTL and (row["ok"] or _settled(old)):
-        return bool(row["ok"]), old
+        return out(bool(row["ok"]), old, "cache", row["fetched_at"])
     ok, text = False, ""
     try:
-        resp = _client.get(url)
-        if resp.status_code == 200:
-            ctype = resp.headers.get("content-type", "")
-            if "bible-api.com" in url or "json" in ctype:
-                text = _extract_bible_api(resp.text)
-            else:
-                text = _extract_html(resp.text)
-            ok = len(text) > 40
-        else:
-            text = f"HTTP {resp.status_code}"
+        ok, text = read_page(_client.get(url), url)
     except Exception as exc:  # network problems shouldn't kill a study
         text = f"{type(exc).__name__}: {exc}"
-    if not ok and not _settled(text):
-        return (True, old) if row and row["ok"] else (False, text)   # offline: an older copy is better than none
+    if not ok and not _settled(text):    # offline: an older copy is better than none
+        return out(True, old, "cache", row["fetched_at"]) if row and row["ok"] else out(False, text, "none")
+    now = time.time()
     db.ex(
         "INSERT INTO source_cache(url,fetched_at,ok,text_enc) VALUES(?,?,?,?) "
         "ON CONFLICT(url) DO UPDATE SET fetched_at=excluded.fetched_at, ok=excluded.ok, text_enc=excluded.text_enc",
-        (url, time.time(), 1 if ok else 0, enc(text)),
+        (url, now, 1 if ok else 0, enc(text)),
     )
-    return ok, text
+    return out(ok, text, "online", now)
 
 
-def passage_text(ref: dict, translation: str) -> str:
-    url = f"https://bible-api.com/{template_vars(ref, translation)['ref_q']}?translation={translation}"
-    ok, text = fetch(url)
-    return text if ok else ""
+def read(url: str, user_id: int | None = None, ref: dict | None = None, chapter_url=None) -> dict:
+    """One page for this person: their saved copy first, unless they chose the sites first (Offline library → Preferences)."""
+    mode = offline.mode(user_id)
+    saved = offline.find(user_id, url, ref, chapter_url) if user_id else None
+    if saved and not saved["ok"] and mode != "only" and time.time() - saved["saved_at"] > CACHE_TTL:
+        saved = None                 # "the site has nothing here" is worth asking again after a while
+    if saved and (mode != "online"):
+        return {"ok": saved["ok"], "text": saved["text"], "origin": "offline" if saved["ok"] else "none", "at": saved["saved_at"]}
+    if mode == "only":
+        return {"ok": False, "text": "Not in your offline library.", "origin": "none", "at": None}
+    got = fetch_info(url)
+    if saved and not got["ok"]:
+        return {"ok": saved["ok"], "text": saved["text"], "origin": "offline" if saved["ok"] else "none", "at": saved["saved_at"]}
+    if user_id and got["origin"] == "online":
+        item = offline.item_by_url(user_id, url)      # compared with the saved copy; a difference waits for a decision
+        if item:
+            offline.offer(user_id, item["id"], got["text"])
+    return got
 
 
-def chapter(book: str, chapter_no: int, translation: str) -> dict:
-    ref = {"book": book, "slug": BOOK_BY_NAME[book][1], "chapter": chapter_no,
-           "display": f"{book} {chapter_no}", "verse_start": None}
-    url = f"https://bible-api.com/{template_vars(ref, translation)['ref_q']}?translation={translation}"
-    ok, _ = fetch(url)
-    row = db.q1("SELECT text_enc FROM source_cache WHERE url=?", (url,))
+BIBLE_TEXT = {"id": "bible_text", "name": "Bible text (bible-api.com)", "scope": "passage",
+              "url": "https://bible-api.com/{ref_q}?translation={translation}"}
+
+
+def chapter_ref(book: str, chapter_no: int) -> dict:
+    return {"book": book, "slug": BOOK_BY_NAME[book][1], "chapter": chapter_no, "verse_start": None, "verse_end": None,
+            "chapter_end": None, "display": f"{book} {chapter_no}"}
+
+
+def page_url(src: dict, tv: dict, ref: dict | None = None) -> str | None:
+    """A source's address for a reference (or topic); None if the template doesn't fit it."""
+    try:
+        url = src["url"].format(**tv)
+    except (KeyError, IndexError, ValueError):
+        return None
+    if ref and "bible-api.com" in url and not ref.get("verse_start") and BOOK_BY_NAME[ref["book"]][2] == 1:
+        url += "&single_chapter_book_matching=indifferent"     # otherwise "Jude 1" means only verse 1
+    return url
+
+
+def chapter(book: str, chapter_no: int, translation: str, user_id: int | None = None) -> dict:
+    ref = chapter_ref(book, chapter_no)
+    url = page_url(BIBLE_TEXT, template_vars(ref, translation), ref)
+    got = read(url, user_id)
     verses = []
-    if ok:
-        for line in (dec(row["text_enc"]) or "").splitlines():
+    if got["ok"]:
+        for line in got["text"].splitlines():
             # "John 3:16 For God so loved..."
             m = _VERSE_LINE.match(line)
             if m:
                 verses.append({"verse": int(m.group(3)), "text": m.group(4)})
-    return {"ok": ok, "book": book, "chapter": chapter_no, "translation": translation, "verses": verses,
-            "source": url}
+    out = {"ok": got["ok"], "book": book, "chapter": chapter_no, "translation": translation, "verses": verses,
+           "source": url, "origin": got["origin"], "saved_at": got["at"], "item_id": None, "saved_in": []}
+    if user_id and got["origin"] == "offline":
+        out["item_id"] = offline.item_by_url(user_id, url)["id"]
+    if user_id and not verses:       # say which translations of this chapter are saved
+        for t in open_bibles.FILES:
+            r = offline.item_by_url(user_id, page_url(BIBLE_TEXT, template_vars(ref, t), ref))
+            if r and r["ok"]:
+                out["saved_in"].append(t)
+    return out
 
 
 def topic_vars(topic: str) -> dict | None:
@@ -112,12 +174,9 @@ def plan(refs: list[dict], sources: list[dict], translation: str, topics: list[s
     """Which pages to read: (source, url, label) for every enabled source and reference (or topic)."""
     urls, seen = [], set()
 
-    def add(src, tv, label):
-        try:
-            url = src["url"].format(**tv)
-        except (KeyError, IndexError, ValueError):
-            return
-        if url not in seen:
+    def add(src, tv, label, ref=None):
+        url = page_url(src, tv, ref)
+        if url and url not in seen:
             seen.add(url)
             urls.append((src, url, label))
 
@@ -131,7 +190,7 @@ def plan(refs: list[dict], sources: list[dict], translation: str, topics: list[s
                     add(src, tv, t)
             continue
         for ref in refs[:8]:
-            add(src, template_vars(ref, translation), ref["display"])
+            add(src, template_vars(ref, translation), ref["display"], ref)
     return urls
 
 
@@ -151,10 +210,10 @@ def share(results: list[dict], budget: int) -> None:
 
 
 def gather(refs: list[dict], sources: list[dict], translation: str, budget: int,
-           progress=lambda msg: None, topics: list[str] | None = None) -> list[dict]:
+           progress=lambda msg: None, topics: list[str] | None = None, user_id: int | None = None) -> list[dict]:
     """Read every enabled source for the references (and topic words), and fit them to the budget.
 
-    Returns [{name, kind, ref, url, ok, text, sections}]. Pages that hold many works (StudyLight,
+    Returns [{name, kind, ref, url, ok, text, sections, origin, saved_at}]. Pages that hold many works (StudyLight,
     Bible Hub, Catena Bible) are split into those works so each is represented, see source_parsers.
     """
     urls = plan(refs, sources, translation, topics)
@@ -163,9 +222,11 @@ def gather(refs: list[dict], sources: list[dict], translation: str, budget: int,
     progress(f"Reading {len(urls)} study pages…")
     done = [0]
 
-    def read(item):
+    def read_one(item):
         src, url, label = item
-        ok, text = fetch(url)
+        ref = next(iter(parse_refs(label, limit=1)), None) if src.get("scope") == "passage" else None
+        got = read(url, user_id, ref, lambda n: _chapter_url(src, ref, n, translation))
+        ok, text = got["ok"], got["text"]
         done[0] += 1
         progress(f"Read {src['name']} for {label} ({done[0]}/{len(urls)})")
         sections = []
@@ -175,12 +236,21 @@ def gather(refs: list[dict], sources: list[dict], translation: str, budget: int,
             if not sections and src.get("parser") in ("catena", "interlinear"):
                 ok = False          # the page didn't have what we came for
         return {"name": src["name"], "kind": src.get("kind", ""), "ref": label, "url": url, "ok": ok,
-                "text": text if ok else "", "sections": sections, "weight": float(src.get("weight") or 1)}
+                "text": text if ok else "", "sections": sections, "origin": got["origin"] if ok else "none",
+                "saved_at": got["at"] if ok else None, "weight": float(src.get("weight") or 1)}
 
     with ThreadPoolExecutor(max_workers=6) as pool:
-        results = list(pool.map(read, urls))
+        results = list(pool.map(read_one, urls))
     share(results, budget)
+    saved = sum(r["origin"] == "offline" for r in results)
+    if saved:
+        progress(f"Using {saved} saved page{'s' if saved > 1 else ''} and {sum(r['origin'] in ('online', 'cache') for r in results)} from the sites")
     return results
+
+
+def _chapter_url(src: dict, ref: dict, n: int, translation: str) -> str:
+    ch = chapter_ref(ref["book"], n)
+    return page_url(src, template_vars(ch, translation), ch) or ""
 
 
 def preview(r: dict) -> str:

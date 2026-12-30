@@ -302,7 +302,7 @@ function sourcesTab(root) {
       h('p', {}, 'The AI reads all of these for each passage it studies – commentaries from the early Church to today, historical writings, original languages, sermons and dictionaries – weighs them against each other and links back to them. Pages that hold many works are split up so every commentator is heard, not just the first.'),
       h('p', {}, 'If a site changes its address layout, fix the template here. Placeholders: ',
         ...['{book}', '{book_slug}', '{book_bh}', '{book_nab}', '{chapter}', '{verse}', '{ref}', '{ref_q}', '{translation}', '{topic_slug}', '{topic_letter}'].map((p) => [h('code', {}, p), ' '])),
-      h('p', { class: 'muted' }, 'Pages are cached for 30 days so the sites aren’t hit repeatedly. Please respect each site’s terms – this is for personal study.'),
+      h('p', { class: 'muted' }, 'Pages are kept for 30 days so the sites aren’t hit repeatedly. To keep them for good, use the ', h('a', { href: '#/offline' }, 'Offline library'), '. Please respect each site’s terms – this is for personal study.'),
       field('Reference used by the Test buttons', testRef)),
     wrap,
     h('div', { class: 'row', style: { marginTop: '14px' } },
@@ -441,7 +441,7 @@ function studyTab(root) {
   const vals = {};
   const tr = h('select', { onchange: (e) => { vals['bible.translation'] = e.target.value; } },
     [['web', 'World English Bible'], ['webbe', 'WEB British Edition'], ['kjv', 'King James Version'], ['asv', 'ASV'], ['bbe', 'Bible in Basic English'],
-      ['ylt', "Young's Literal"], ['darby', 'Darby'], ['dra', 'Douay-Rheims'], ['oeb-us', 'Open English Bible (US)'], ['oeb-cw', 'Open English Bible (UK)']]
+      ['bsb', 'Berean Standard Bible'], ['darby', 'Darby'], ['dra', 'Douay-Rheims'], ['oeb-us', 'Open English Bible (US)'], ['oeb-cw', 'Open English Bible (UK)']]
       .map(([k, v]) => h('option', { value: k, selected: k === s['bible.translation'] }, v)));
   const persp = h('input', { value: s['study.perspective'], placeholder: 'e.g. Evangelical Anglican, Baptist, Reformed, Catholic, Pentecostal' });
   persp.addEventListener('input', () => { vals['study.perspective'] = persp.value; });

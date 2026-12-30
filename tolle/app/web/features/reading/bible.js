@@ -1,14 +1,25 @@
 import { icon } from '../../core/icons.js';
 import { get, post, LS, mode } from '../../core/api.js';
-import { h, state, errToast, mount } from '../../core/ui.js';
+import { activeFeatures } from '../../core/registry.js';
+import { fmtDay, h, state, errToast, mount } from '../../core/ui.js';
 
 const TRANSLATIONS = [
   ['web', 'World English Bible'], ['webbe', 'WEB British Edition'], ['kjv', 'King James Version'],
-  ['asv', 'American Standard (1901)'], ['bbe', 'Bible in Basic English'], ['ylt', "Young's Literal"],
+  ['asv', 'American Standard (1901)'], ['bbe', 'Bible in Basic English'], ['bsb', 'Berean Standard Bible'],
   ['darby', 'Darby'], ['dra', 'Douay-Rheims'], ['oeb-us', 'Open English Bible (US)'], ['oeb-cw', 'Open English Bible (UK)'],
 ];
 
 let books = null;
+
+// Which copy is on screen: yours, a recent one, or the site's.
+function where(d) {
+  const offline = activeFeatures().some((f) => f.id === 'offline');
+  if (d.origin === 'offline') {
+    return h('a', { class: 'origin saved', href: `#/offline/page/${d.item_id}` }, icon('download', 14), `Your saved copy, from ${fmtDay(d.saved_at)}`);
+  }
+  return h('span', { class: 'origin' }, d.origin === 'cache' ? `A recent copy from bible-api.com, read ${fmtDay(d.saved_at)}` : 'From bible-api.com, just now',
+    offline ? [' ', h('a', { href: `#/offline?tab=add&book=${encodeURIComponent(d.book)}` }, `Save ${d.book} offline`)] : null);
+}
 
 export async function render(view, query) {
   books = books || await get('api/bible/books');
@@ -62,11 +73,14 @@ export async function render(view, query) {
     try {
       const d = await get(`api/bible/chapter?book=${encodeURIComponent(book)}&chapter=${chapter}&translation=${translation}`);
       if (!d.ok || !d.verses.length) {
-        text.replaceChildren(h('div', { class: 'empty' }, `Couldn’t load this chapter. ${mode.device() ? 'Check this device is online' : 'Check the server has internet access'} (bible-api.com). Reading time is still being tracked.`));
+        const only = state.settings['offline.mode'] === 'only';
+        text.replaceChildren(h('div', { class: 'empty' }, h('p', {}, only ? 'This chapter isn’t in your offline library, and Tolle is set to use only saved copies.'
+          : `Couldn’t load this chapter. ${mode.device() ? 'Check this device is online' : 'Check the server has internet access'} (bible-api.com). Reading time is still being tracked.`),
+        d.saved_in?.length ? h('div', { class: 'row', style: { justifyContent: 'center' } }, 'You have it saved in:', d.saved_in.map((t) => h('button', { class: 'small', onclick: () => { translation = t; load(); } }, TRANSLATIONS.find(([k]) => k === t)?.[1] || t))) : null));
       } else {
         text.replaceChildren(h('h2', {}, `${book} ${chapter}`),
           h('p', {}, d.verses.map((v) => [h('sup', {}, v.verse), v.text, ' '])),
-          h('small', { class: 'muted' }, `${TRANSLATIONS.find(([k]) => k === translation)?.[1] || translation} · via bible-api.com`));
+          h('small', { class: 'muted' }, `${TRANSLATIONS.find(([k]) => k === translation)?.[1] || translation}. `, d.origin ? where(d) : 'From bible-api.com'));
       }
     } catch (e) { errToast(e); }
     startTracking();

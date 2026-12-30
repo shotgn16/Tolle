@@ -1,12 +1,17 @@
 // Study sites for the on-device engine (mirrors server/core/sources.py): fetch a page, keep its main
 // text, cache it for 30 days, and share a character budget between the pages sent to the AI.
-import { BOOK_BY_NAME, fill, templateVars } from './bible.js';
+// Pages saved in the offline library come first (unless you chose otherwise); readPage says where each
+// text came from:  offline (your saved copy) | cache (a recent copy) | online | none
+import { BOOK_BY_NAME, fill, parseRefs, templateVars } from './bible.js';
 import { request } from './http.js';
+import * as offline from './offline.js';
+import { FILES } from './open-bibles.js';
 import { PARSERS, pick } from './parsers.js';
 import { db } from './store.js';
 
 const CACHE_TTL = 30 * 86400 * 1000;
 const CACHE_MAX = 300;              // pages kept on the device
+export const HEADERS = { 'User-Agent': 'Mozilla/5.0 (compatible; Tolle; personal Bible study)' };
 const VERSE_LINE = /^(.+?) (\d+):(\d+) (.*)$/;
 
 export function extractHtml(html) {
@@ -30,41 +35,87 @@ function extractBibleApi(data) {
 /** The site answered that it doesn't have the page (as opposed to: couldn't be reached, or was busy). */
 const settled = (text) => !/^(HTTP (5\d\d|429|408)$|Couldn't connect|This device is offline)/.test(text || '');
 
+/** The readable text of an answer from a site: [found, text]. */
+export function pageText(r, url) {
+  if (r.status !== 200) return [false, `HTTP ${r.status}`];
+  const text = (url.includes('bible-api.com') || typeof r.data === 'object') ? extractBibleApi(r.data) : extractHtml(r.text);
+  return [text.length > 40, text];
+}
+
+/** The recent copy of a page, if there is one that's still fresh. */
+export function cached(url) {
+  const hit = db.all('source_cache', (r) => r.url === url)[0];
+  return hit?.ok && Date.now() - hit.fetched_at < CACHE_TTL ? { text: hit.text, at: hit.fetched_at / 1000 } : null;
+}
+
+/** { ok, text, origin: online | cache | none, at } */
 export async function fetchPage(url, force = false) {
+  const out = (ok, text, origin, ms) => ({ ok, text, origin: ok ? origin : 'none', at: ms ? ms / 1000 : null });
   const hit = db.all('source_cache', (r) => r.url === url)[0];
   // Only good pages and "not found" answers are kept; a page that couldn't be reached is tried again next time.
-  if (hit && !force && Date.now() - hit.fetched_at < CACHE_TTL && (hit.ok || settled(hit.text))) return [!!hit.ok, hit.text || ''];
-  const older = hit?.ok ? [true, hit.text] : null;     // offline: an older copy is better than none
-  if (navigator.onLine === false) return older || [false, 'This device is offline.'];
+  if (hit && !force && Date.now() - hit.fetched_at < CACHE_TTL && (hit.ok || settled(hit.text))) return out(!!hit.ok, hit.text || '', 'cache', hit.fetched_at);
+  const older = hit?.ok ? out(true, hit.text, 'cache', hit.fetched_at) : null;     // offline: an older copy is better than none
+  if (navigator.onLine === false) return older || out(false, 'This device is offline.');
   let ok = false;
   let text = '';
   try {
-    const r = await request({ url, timeout: 25000, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Tolle; personal Bible study)' } });
-    if (r.status === 200) {
-      text = (url.includes('bible-api.com') || typeof r.data === 'object') ? extractBibleApi(r.data) : extractHtml(r.text);
-      ok = text.length > 40;
-    } else text = `HTTP ${r.status}`;
-    if (!ok && r.status !== 200 && !settled(text)) return older || [false, text];
-  } catch (e) { return older || [false, e.message]; }
-  if (hit) db.update('source_cache', hit.id, { fetched_at: Date.now(), ok: ok ? 1 : 0, text });
-  else db.insert('source_cache', { url, fetched_at: Date.now(), ok: ok ? 1 : 0, text });
+    const r = await request({ url, timeout: 25000, headers: HEADERS });
+    [ok, text] = pageText(r, url);
+    if (!ok && r.status !== 200 && !settled(text)) return older || out(false, text);
+  } catch (e) { return older || out(false, e.message); }
+  const t = Date.now();
+  if (hit) db.update('source_cache', hit.id, { fetched_at: t, ok: ok ? 1 : 0, text });
+  else db.insert('source_cache', { url, fetched_at: t, ok: ok ? 1 : 0, text });
   const all = db.all('source_cache');
   if (all.length > CACHE_MAX) all.sort((a, b) => a.fetched_at - b.fetched_at).slice(0, all.length - CACHE_MAX).forEach((r) => db.remove('source_cache', r.id));
-  return [ok, text];
+  return out(ok, text, 'online', t);
 }
 
+/** One page: your saved copy first, unless you chose the sites first (Offline library → Preferences). */
+export async function readPage(url, ref = null, chapterUrl = null) {
+  const mode = offline.mode();
+  let saved = await offline.find(url, ref, chapterUrl);
+  // "The site has nothing here" is worth asking again after a while.
+  if (saved && !saved.ok && mode !== 'only' && Date.now() - saved.saved_at * 1000 > CACHE_TTL) saved = null;
+  const mine = saved && { ok: saved.ok, text: saved.text, origin: saved.ok ? 'offline' : 'none', at: saved.saved_at };
+  if (mine && mode !== 'online') return mine;
+  if (mode === 'only') return { ok: false, text: 'Not in your offline library.', origin: 'none', at: null };
+  const got = await fetchPage(url);
+  if (mine && !got.ok) return mine;
+  if (got.origin === 'online') {
+    const item = offline.itemByUrl(url);      // compared with the saved copy; a difference waits for a decision
+    if (item) await offline.offer(item.id, got.text);
+  }
+  return got;
+}
+
+export const BIBLE_TEXT = { id: 'bible_text', name: 'Bible text (bible-api.com)', scope: 'passage', url: 'https://bible-api.com/{ref_q}?translation={translation}' };
+
+export const chapterRef = (book, n) => ({ book, slug: BOOK_BY_NAME[book].slug, chapter: n, verse_start: null, verse_end: null, chapter_end: null, display: `${book} ${n}` });
+
+/** A source's address for a reference (or topic); null if the template doesn't fit it. */
+export function pageUrl(src, tv, ref = null) {
+  let url = fill(src.url, tv);
+  if (url && ref && url.includes('bible-api.com') && !ref.verse_start && BOOK_BY_NAME[ref.book].chapters === 1) {
+    url += '&single_chapter_book_matching=indifferent';      // otherwise "Jude 1" means only verse 1
+  }
+  return url;
+}
+const chapterUrl = (src, book, n, translation) => { const r = chapterRef(book, n); return pageUrl(src, templateVars(r, translation), r) || ''; };
+
 export async function chapter(book, chapterNo, translation) {
-  const ref = { book, slug: BOOK_BY_NAME[book].slug, chapter: chapterNo, display: `${book} ${chapterNo}`, verse_start: null };
-  const url = `https://bible-api.com/${templateVars(ref, translation).ref_q}?translation=${translation}`;
-  const [ok, text] = await fetchPage(url);
+  const url = chapterUrl(BIBLE_TEXT, book, chapterNo, translation);
+  const got = await readPage(url);
   const verses = [];
-  if (ok) {
-    for (const line of text.split('\n')) {
+  if (got.ok) {
+    for (const line of got.text.split('\n')) {
       const m = line.match(VERSE_LINE);
       if (m) verses.push({ verse: parseInt(m[3], 10), text: m[4] });
     }
   }
-  return { ok, book, chapter: chapterNo, translation, verses, source: url };
+  return { ok: got.ok, book, chapter: chapterNo, translation, verses, source: url, origin: got.origin, saved_at: got.at,
+    item_id: got.origin === 'offline' ? offline.itemByUrl(url).id : null,
+    saved_in: verses.length ? [] : Object.keys(FILES).filter((t) => offline.itemByUrl(chapterUrl(BIBLE_TEXT, book, chapterNo, t))?.ok) };
 }
 
 /** URL parts for a dictionary look-up of a topic word (e.g. "love" → l/love). Short topics only. */
@@ -79,8 +130,8 @@ export function topicVars(topic) {
 export function plan(refs, sources, translation, topics = null) {
   const urls = [];
   const seen = new Set();
-  const add = (src, tv, label) => {
-    const url = fill(src.url, tv);
+  const add = (src, tv, label, ref = null) => {
+    const url = pageUrl(src, tv, ref);
     if (url && !seen.has(url)) { seen.add(url); urls.push([src, url, label]); }
   };
   for (const src of sources) {
@@ -89,7 +140,7 @@ export function plan(refs, sources, translation, topics = null) {
       for (const t of (topics || []).slice(0, 3)) { const tv = topicVars(t); if (tv) add(src, tv, t); }
       continue;
     }
-    for (const ref of refs.slice(0, 8)) add(src, templateVars(ref, translation), ref.display);
+    for (const ref of refs.slice(0, 8)) add(src, templateVars(ref, translation), ref.display, ref);
   }
   return urls;
 }
@@ -112,7 +163,10 @@ export async function gather(refs, sources, translation, budget, progress = () =
   progress(`Reading ${urls.length} study pages…`);
   let done = 0;
   const read = async ([src, url, label]) => {
-    let [ok, text] = await fetchPage(url);
+    const ref = src.scope === 'passage' ? parseRefs(label, 1)[0] || null : null;
+    const got = await readPage(url, ref, ref && ((n) => chapterUrl(src, ref.book, n, translation)));
+    let { ok } = got;
+    const { text } = got;
     done += 1;
     progress(`Read ${src.name} for ${label} (${done}/${urls.length})`);
     let sections = [];
@@ -121,7 +175,8 @@ export async function gather(refs, sources, translation, budget, progress = () =
       sections = parser(text);
       if (!sections.length && ['catena', 'interlinear'].includes(src.parser)) ok = false;   // the page didn't have what we came for
     }
-    return { name: src.name, kind: src.kind || '', ref: label, url, ok, text: ok ? text : '', sections, weight: parseFloat(src.weight) || 1 };
+    return { name: src.name, kind: src.kind || '', ref: label, url, ok, text: ok ? text : '', sections,
+      origin: ok ? got.origin : 'none', saved_at: ok ? got.at : null, weight: parseFloat(src.weight) || 1 };
   };
   // Six at a time, like the server.
   const results = new Array(urls.length);
@@ -130,6 +185,8 @@ export async function gather(refs, sources, translation, budget, progress = () =
     while (next < urls.length) { const i = next; next += 1; results[i] = await read(urls[i]); }
   }));
   share(results, budget);
+  const saved = results.filter((r) => r.origin === 'offline').length;
+  if (saved) progress(`Using ${saved} saved page${saved > 1 ? 's' : ''} and ${results.filter((r) => r.origin === 'online' || r.origin === 'cache').length} from the sites`);
   return results;
 }
 
@@ -157,4 +214,4 @@ export function formatForPrompt(results) {
   return blocks.length ? blocks.join('\n\n') : '(No external sources could be retrieved.)';
 }
 
-export const sourceMeta = (results) => results.map((r) => ({ name: r.name, ref: r.ref, url: r.url, ok: r.ok }));
+export const sourceMeta = (results) => results.map((r) => ({ name: r.name, ref: r.ref, url: r.url, ok: r.ok, origin: r.origin, saved_at: r.saved_at }));

@@ -153,7 +153,7 @@ ok(srcParity.citations, 'citations are read the same as on the server');
 for (const [k, v] of Object.entries(parity.refs)) ok(v === true, `parse “${k}”${v === true ? '' : ` → ${v}`}`);
 
 console.log('Settings and models');
-await call(`await api.put('api/settings', { 'ai.provider': 'ollama', 'ollama.url': '${OLLAMA}', 'ai.model': 'qwen3:8b', 'openai.key': 'sk-secret-123' }); return true;`);
+await call(`await api.put('api/settings', { 'ai.provider': 'ollama', 'ollama.url': '${OLLAMA}', 'ai.model': 'qwen3:8b', 'openai.key': 'sk-secret-123', 'offline.auto': 'off' }); return true;`);
 const st = await call(`return api.get('api/settings');`);
 ok(st.values['ai.provider'] === 'ollama' && st.values['ollama.url'] === OLLAMA, 'settings saved');
 ok(st.values['openai.key'] !== 'sk-secret-123', 'API keys are masked when read back');

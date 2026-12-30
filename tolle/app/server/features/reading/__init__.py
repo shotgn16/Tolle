@@ -68,7 +68,7 @@ def bible_chapter(book: str, chapter: int, translation: str | None = None, user:
     name = normalise_book(book) or book
     if name not in BOOK_BY_NAME:
         raise HTTPException(400, "Unknown book.")
-    return sources.chapter(name, chapter, translation or settings.get(user.id, "bible.translation"))
+    return sources.chapter(name, chapter, translation or settings.get(user.id, "bible.translation"), user.id)
 
 
 # ---------------------------------------------------------------- tracking
@@ -192,6 +192,13 @@ def _delete_user(conn, user_id: int) -> None:
     conn.execute("DELETE FROM app_sessions WHERE user_id=?", (user_id,))
 
 
+def _activity(user_id: int, since: float) -> list[dict]:
+    """Chapters read here or logged (not ones only glanced at). Each chapter counts once a day."""
+    return [{"book": r["book"], "chapter": r["chapter"], "at": r["started_at"]} for r in db.q(
+        "SELECT book, chapter, started_at FROM reading_sessions WHERE user_id=? AND started_at>=? AND book IS NOT NULL "
+        "AND (source!='auto' OR seconds>=20)", (user_id, since))]
+
+
 FEATURE = Feature(
     id="reading",
     name="Bible & reading tracker",
@@ -202,4 +209,5 @@ FEATURE = Feature(
     ticks=[tracker.reminder_tick, tracker.ha_app_tick],
     summary=lambda user_id: {"tracker": tracker.stats(user_id, 7)},
     delete_user=_delete_user,
+    activity=_activity,
 )

@@ -35,7 +35,24 @@ PAGES = json.loads((Path(__file__).resolve().parents[1] / "fixtures" / "source_p
 parsed = {k: source_parsers.PARSERS[k.split("_")[0]](v) for k, v in PAGES.items()}
 mixed = parsed["studylight"] + parsed["biblehub"] + parsed["catena"]
 
+from server.core import offline as core_offline, open_bibles, robots  # noqa: E402
+from server.core import db as core_db  # noqa: E402
+from server.features.offline import catalogue  # noqa: E402
+
+core_db.init()
+OFF = json.loads((Path(__file__).resolve().parents[1] / "fixtures" / "offline.json").read_text())
+OFF_PLANS = [("book", "Jude", {"sources": ["bible_text", "studylight", "bst_mhc", "bibleproject"]}, []),
+             ("book", "Ruth", {"sources": ["bible_text", "catena", "enduring_word"], "chapters": [2, 4], "translation": "kjv"}, [4]),
+             ("topic", "grace", {"sources": ["easton"]}, []), ("bible", "web", {}, [])]
+
 out = {
+    "offline": {
+        **OFF,
+        "robot_answers": [robots.allowed(robots.parse(t), u) for t, u, _ in OFF["robots"]],
+        "plans": [[k, key, o, f, [[s["id"], u, label, n] for s, u, label, n in catalogue.plan(1, k, key, o, f)]] for k, key, o, f in OFF_PLANS],
+        "fingerprints": [[t, p, core_offline.fingerprint(t, p)] for t, p in
+                         [(PAGES["studylight"], "studylight"), (PAGES["catena"], "catena"), ("John 3:16 For  God\nJohn 3:17 so", ""), ("Plain text\n\n  here", "")]],
+    },
     "system": core.system_base("Baptist"),
     "passage": research.passage_study("John 3:16, Romans 8", "love", "deep", "SRC", "sermon", "short"),
     "passage_plain": research.passage_study("Psalm 23", "", "intro", "SRC"),

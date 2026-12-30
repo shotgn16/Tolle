@@ -112,6 +112,9 @@ async function open(bytes) {
 const cols = new Map();       // name -> { next, rows: Map(id -> record) }
 const dirty = new Set();
 let timer = null;
+// The offline library's index changes with every page downloaded, so it is saved every few seconds instead.
+const LAZY = new Set(['offline_items', 'offline_versions']);
+let lazyTimer = null;
 
 export async function init(names) {
   if (!globalThis.crypto?.subtle) {
@@ -141,14 +144,16 @@ function col(name) {
 
 function changed(name) {
   dirty.add(name);
+  if (LAZY.has(name)) { lazyTimer = lazyTimer || setTimeout(() => flush(), 5000); return; }
   clearTimeout(timer);
-  timer = setTimeout(flush, 300);
+  timer = setTimeout(() => flush(false), 300);
 }
 
-export async function flush() {
+export async function flush(lazyToo = true) {
   clearTimeout(timer);
-  const names = [...dirty];
-  dirty.clear();
+  if (lazyToo) { clearTimeout(lazyTimer); lazyTimer = null; }
+  const names = [...dirty].filter((n) => lazyToo || !LAZY.has(n));
+  names.forEach((n) => dirty.delete(n));
   await Promise.all(names.map(async (name) => {
     const c = col(name);
     const json = JSON.stringify({ next: c.next, rows: [...c.rows.values()] });
@@ -199,14 +204,32 @@ export async function loadBlob(name) {
 }
 export async function removeBlob(name) { await backend().remove(`files/${name}`); }
 
+// ---------------------------------------------------------------- saved pages (compressed, one file each)
+const through = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+/** Returns the size it takes up. */
+export async function saveText(name, text) {
+  const bytes = await seal(await through(ENC.encode(text), new CompressionStream('gzip')));
+  await backend().write(`offline/${name}`, bytes);
+  return bytes.length;
+}
+export async function loadText(name) {
+  const b = await backend().read(`offline/${name}`);
+  return b ? DEC.decode(await through(await open(b), new DecompressionStream('gzip'))) : null;
+}
+export async function removeText(name) { await backend().remove(`offline/${name}`); }
+
 export const isNativeStorage = NATIVE;
 
 // ---------------------------------------------------------------- backup (see engine: device/export, device/import)
+// The offline library isn't put in backups: it can be large, and can be downloaded again. The list of what
+// you keep is, so after a restore on a new phone the same downloads start by themselves.
+const NOT_IN_BACKUP = new Set(['offline_items', 'offline_versions', 'offline_log', 'source_cache']);
+
 /** Everything on this device as plain data: { collections: {name: {next, rows}}, blobs: {name: base64} }. */
 export async function exportAll() {
   await flush();
   const collections = {};
-  for (const [name, c] of cols) collections[name] = { next: c.next, rows: [...c.rows.values()] };
+  for (const [name, c] of cols) if (!NOT_IN_BACKUP.has(name)) collections[name] = { next: c.next, rows: [...c.rows.values()] };
   const blobs = {};
   for (const f of collections.files?.rows || []) {
     if (!f.blob) continue;
@@ -220,10 +243,19 @@ export async function exportAll() {
 export async function importAll(data) {
   for (const f of col('files').rows.values()) if (f.blob) await removeBlob(f.blob).catch(() => {});
   for (const [name, blob] of Object.entries(data.blobs || {})) await saveBlob(name, fromB64(blob));
+  const mine = [...col('offline_packs').rows.values()];
   for (const name of new Set([...cols.keys(), ...Object.keys(data.collections || {})])) {
+    if (NOT_IN_BACKUP.has(name)) continue;
     const c = data.collections[name] || { next: 1, rows: [] };
     cols.set(name, { next: c.next || 1, rows: new Map((c.rows || []).map((r) => [r.id, r])) });
     dirty.add(name);
   }
+  // Saved pages stay on this device; packs from the backup are added to the ones already here and downloaded.
+  const packs = col('offline_packs');
+  const wanted = [...packs.rows.values()].filter((p) => !mine.some((m) => m.kind === p.kind && m.key === p.key));
+  let next = Math.max(0, ...mine.map((m) => m.id)) + 1;
+  const back = wanted.map((p) => ({ ...p, id: next++, status: p.status === 'paused' ? 'paused' : 'queued', message: '', check_started: null, retry_at: null }));
+  cols.set('offline_packs', { next, rows: new Map([...mine, ...back].map((p) => [p.id, p])) });
+  dirty.add('offline_packs');
   await flush();
 }

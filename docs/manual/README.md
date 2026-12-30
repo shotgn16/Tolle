@@ -44,6 +44,7 @@ Each desktop installer contains everything Tolle needs. You don't need to instal
 
 - [Choosing an AI](ai.md): Ollama, ChatGPT, Gemini, Claude or on-device, and what "thinking" does.
 - [Study sites](study-sites.md): where Tolle researches, and how to add your own.
+- [Offline library](offline-library.md): keep study material for use without a connection, and approve changes to it.
 - [Phones & tablets](phones-and-tablets.md): Android, iPhone, iPad, connecting to your server, YouVersion time tracking.
 - [Security, backups and updates](security-and-backups.md)
 - [Troubleshooting](troubleshooting.md)

@@ -35,6 +35,7 @@ The phone and tablet apps can also run **on their own** ("On this device only").
                                                     ├─ store.js     AES-GCM encrypted collections (app files, or IndexedDB)
                                                     ├─ ai.js        Ollama, ChatGPT, Gemini, Claude (native HTTP, no CORS)
                                                     ├─ sources.js   study sites and Bible text
+                                                    ├─ offline.js   the offline library (saved pages, versions, decisions)
                                                     ├─ extract.js   PDFs (pdf.js), Word, text
                                                     └─ features/<id>/local.js   each feature's endpoints and AI jobs
 ```
@@ -138,6 +139,16 @@ Add `--json` to any command for one JSON object per line. The desktop app uses t
 | Docker / Home Assistant | `/data` inside the container |
 
 The data folder holds `tolle.db` (the encrypted database), `files/` (encrypted uploads), `secret.key` (the encryption key), `server.json` (how this server runs) and `instructions.json` (any AI instructions you changed).
+
+## The offline library
+
+`core/offline.py` is the store: packs (what someone asked to keep), items (one page each, found by URL), versions of each text, and a log. A saved text has exactly the form the online path produces, so `sources.read()` can hand either one to the reader and the AI jobs. It also reports the `origin` (`offline`, `cache`, `online` or `none`) that the screens show.
+
+The rule to keep when changing it: a current text is only replaced by its owner's action (`decide`, `edit`, `restore`). Anything found online goes through `offer()`, which files a difference as *pending*.
+
+`features/offline/` has the rest: `catalogue.py` (what can be downloaded, sizes, what's studied often), `worker.py` (the polite downloader: one thread per site, robots.txt, retries) and the routes. The phone app has the same in `core/local/offline.js` and `features/offline/local.js`; `tests/device/offline.mjs` checks that they agree.
+
+A feature that knows which books someone uses can say so with `activity(user_id, since)` (`engine.activity` in `local.js`); the library adds those up.
 
 ## The API
 

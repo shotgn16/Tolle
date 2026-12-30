@@ -114,6 +114,76 @@ CREATE TABLE IF NOT EXISTS source_cache (
     ok INTEGER NOT NULL,
     text_enc TEXT
 );
+-- The offline library: see core/offline.py for how these fit together.
+CREATE TABLE IF NOT EXISTS offline_packs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    kind TEXT NOT NULL,                       -- book | topic | bible
+    key TEXT NOT NULL,                        -- John | grace | web
+    options TEXT NOT NULL DEFAULT '{}',       -- {"chapters": [], "sources": [], "translation": "web"}
+    auto INTEGER NOT NULL DEFAULT 0,          -- 1: Tolle added it because you study it often
+    status TEXT NOT NULL DEFAULT 'queued',    -- queued | downloading | waiting | paused | ready
+    message TEXT NOT NULL DEFAULT '',
+    total INTEGER NOT NULL DEFAULT 0,
+    skipped INTEGER NOT NULL DEFAULT 0,
+    check_every TEXT NOT NULL DEFAULT '',     -- '' = the general setting | never | monthly | quarterly
+    check_started REAL,                       -- set while a check for changes is running
+    checked_at REAL,
+    retry_at REAL,
+    created_at REAL NOT NULL,
+    updated_at REAL NOT NULL,
+    UNIQUE (user_id, kind, key)
+);
+CREATE TABLE IF NOT EXISTS offline_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    url TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    source_name TEXT NOT NULL,
+    parser TEXT NOT NULL DEFAULT '',
+    label TEXT NOT NULL,
+    chapter INTEGER NOT NULL DEFAULT 0,
+    ok INTEGER NOT NULL,                      -- 0: the site has nothing at this address
+    current INTEGER,                          -- offline_versions.id
+    etag TEXT NOT NULL DEFAULT '',
+    fetched_at REAL NOT NULL,
+    checked_at REAL NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    UNIQUE (user_id, url)
+);
+CREATE TABLE IF NOT EXISTS offline_links (
+    pack_id INTEGER NOT NULL,
+    item_id INTEGER NOT NULL,
+    PRIMARY KEY (pack_id, item_id)
+);
+CREATE INDEX IF NOT EXISTS idx_offline_links_item ON offline_links(item_id);
+CREATE TABLE IF NOT EXISTS offline_versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    item_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    blob TEXT NOT NULL,
+    fp TEXT NOT NULL,
+    origin TEXT NOT NULL,                     -- download | update | edit
+    state TEXT NOT NULL,                      -- current | previous | pending | declined
+    created_at REAL NOT NULL,                 -- when this text was read from the site (or written by you)
+    decided_at REAL
+);
+CREATE INDEX IF NOT EXISTS idx_offline_versions ON offline_versions(item_id, state);
+CREATE INDEX IF NOT EXISTS idx_offline_pending ON offline_versions(user_id, state);
+CREATE INDEX IF NOT EXISTS idx_offline_blob ON offline_versions(blob);
+CREATE TABLE IF NOT EXISTS offline_blobs (
+    hash TEXT PRIMARY KEY,
+    data BLOB NOT NULL,
+    size INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS offline_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    item_id INTEGER,
+    action TEXT NOT NULL,                     -- updated | kept | edited | restored | saved | removed
+    label TEXT NOT NULL,
+    at REAL NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_entries_study ON entries(study_id);
 CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(user_id, delivered_at);
 """

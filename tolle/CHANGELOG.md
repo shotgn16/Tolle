@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.8.0
+
+**Offline library**
+- Keep Bible text, commentaries, the Church Fathers, original languages and dictionary entries for use without a
+  connection: on your phone when the app runs on its own, otherwise on your Tolle server. Encrypted, like
+  everything else.
+- **Books you study often are saved for you**, starting with the chapters you use most. You can have Tolle suggest
+  them instead, or turn it off.
+- **Browse & add** shows what each study site has for a book, with page counts and sizes. Choose the sites and
+  chapters. There are also ten whole Bibles and dictionary words.
+- Saved copies are used first. The Bible reader and every AI note say whether a text was your saved copy, a recent
+  copy or online.
+- **Nothing saved is replaced without your approval.** Tolle compares your copies with the sites, marks the words
+  that differ, and you choose. Check whenever you like, or on a schedule.
+- Edit a saved text, compare it with earlier ones and bring them back. **History** lists every change.
+- Pause and continue downloads, set a storage limit, and on phones download on Wi-Fi only.
+- Downloads go gently: one page at a time from each site, and only pages the site allows.
+
+**Fixed**
+- Obadiah, Philemon, 2 John, 3 John and Jude showed only their first verse.
+- Young's Literal Translation is no longer offered by bible-api.com, so it made way for the Berean Standard Bible.
+
+**Please note**
+- After this update, Tolle starts saving a book you've studied three times in the last 30 days. To stop that first,
+  see **Offline library → Preferences**.
+- On a server and in Home Assistant, saved pages are part of your data and its backups. The limit is 500 MB per person.
+
 ## 0.7.0
 
 **Choose your own offline AI models, on your phone**

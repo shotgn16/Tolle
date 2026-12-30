@@ -65,6 +65,7 @@ Pages that need JavaScript to show their text won't work.
 
 ## Good citizenship
 
-- Pages are cached for 30 days, so repeated studies don't hit the sites again.
+- Pages are kept for 30 days, so repeated studies don't hit the sites again. To keep them for good, use the [offline library](offline-library.md).
+- Offline downloads go one page at a time per site and respect each site's robots.txt.
 - Only the pages needed for your study are fetched, a few at a time.
 - Output links back to each source. Please respect each site's terms; this feature is intended for personal study.

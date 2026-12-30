@@ -10,6 +10,7 @@ Every part of Tolle you can see in the menu (Study notes, Passage study, Insight
   * background ticks       (functions called once a minute)
   * a dashboard summary    (``summary(user_id) -> dict``)
   * a clean-up hook        (``delete_user(conn, user_id)`` when an account is removed)
+  * activity               (``activity(user_id, since)``: which books were studied, for the offline library)
 
 To add a feature, copy ``features/_template`` to a new folder, give it an id, and add that id to
 ``ENABLED`` below (or set the ``TOLLE_FEATURES`` environment variable). The matching web screens
@@ -32,7 +33,7 @@ from fastapi import APIRouter
 log = logging.getLogger("tolle.features")
 
 # Order = order in the API listing. Remove an id to switch a feature off.
-ENABLED = ["library", "ask", "research", "insights", "builder", "chat", "calling", "reading"]
+ENABLED = ["library", "ask", "research", "insights", "builder", "chat", "calling", "reading", "offline"]
 
 
 @dataclass
@@ -47,6 +48,7 @@ class Feature:
     ticks: list[Callable[[], None]] = field(default_factory=list)
     summary: Callable[[int], dict] | None = None
     delete_user: Callable | None = None
+    activity: Callable[[int, float], list[dict]] | None = None   # which books were used: [{book, chapter, at, key}]
     essential: bool = False   # other features depend on it, so it can't be switched off
 
 

@@ -170,7 +170,7 @@ def prep_analyze(user_id, params, cfg, progress):
     refs = parse_refs(notes, limit=8)
     progress(f"Found {len(refs)} passage reference(s). Gathering sources…")
     results = sources.gather(refs, cfg["sources"], cfg["bible.translation"],
-                             jobs.budget(cfg, params["_provider"]), progress)
+                             jobs.budget(cfg, params["_provider"]), progress, user_id=user_id)
     msgs = [jobs.system_message(cfg), {"role": "user", "content": prompts.notes_analysis(
         title, notes, [r["display"] for r in refs], sources.format_for_prompt(results), jobs.level(params))}]
     return msgs, None, {"sources": jobs.source_meta(results), "refs": [r["display"] for r in refs]}
@@ -221,6 +221,17 @@ def _delete_user(conn, user_id: int) -> None:
         store.delete_study(user_id, r["id"])
 
 
+def _activity(user_id: int, since: float) -> list[dict]:
+    """Books that your studies, questions and notes are about. Each note or answer counts once for each book."""
+    out = []
+    for r in db.q("SELECT id, author, type, title_enc, content_enc, meta_enc, created_at FROM entries WHERE user_id=? AND created_at>=? "
+                  "AND type!='question'", (user_id, since)):
+        meta = store.entry_dict({**dict(r), "study_id": 0, "updated_at": 0})
+        text = "; ".join(meta["meta"].get("refs") or []) if r["author"] == "ai" else f"{meta['title']}\n{meta['content'][:4000]}"
+        out += [{"book": x["book"], "chapter": x["chapter"], "at": r["created_at"], "key": f"note {r['id']}"} for x in parse_refs(text, limit=8)]
+    return out
+
+
 FEATURE = Feature(
     id="library",
     name="Study notes",
@@ -231,4 +242,5 @@ FEATURE = Feature(
     jobs={"notes_analyze": (prep_analyze, fin_analyze), "transcribe": (prep_transcribe, fin_transcribe)},
     summary=_summary,
     delete_user=_delete_user,
+    activity=_activity,
 )

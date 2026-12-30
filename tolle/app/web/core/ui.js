@@ -246,9 +246,10 @@ export function noteCard(entry, { onChange } = {}) {
 
   const extras = [];
   if (isAI && m.sources && m.sources.length) {
-    extras.push(h('details', { class: 'extra' }, h('summary', {}, `Sources checked (${m.sources.filter((s) => s.ok).length}/${m.sources.length} available)`),
+    const saved = m.sources.filter((s) => s.origin === 'offline').length;
+    extras.push(h('details', { class: 'extra' }, h('summary', {}, `Sources checked (${m.sources.filter((s) => s.ok).length}/${m.sources.length} available${saved ? `, ${saved} from your offline library` : ''})`),
       h('ul', {}, m.sources.map((s) => h('li', {}, s.ok ? '✓ ' : '✗ ', h('a', { href: s.url, target: '_blank', rel: 'noopener' }, `${s.name} – ${s.ref}`),
-        s.ok ? '' : ' (unavailable)')))));
+        !s.ok ? ' (unavailable)' : s.origin === 'offline' ? ` – your saved copy, ${fmtDay(s.saved_at)}` : s.origin === 'cache' ? ` – recent copy, ${fmtDay(s.saved_at)}` : s.origin === 'online' ? ' – online' : '')))));
   }
   if (isAI && m.thinking) {
     extras.push(h('details', { class: 'extra' }, h('summary', {}, 'Model reasoning'), h('pre', {}, m.thinking)));

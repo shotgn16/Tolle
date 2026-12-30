@@ -1,0 +1,92 @@
+{
+ "xml": {
+  "usfx": "<?xml version=\"1.0\"?><usfx><languageCode>eng</languageCode><book id=\"FRT\"><h>Preface</h><p>Words</p></book><book id=\"JHN\"><id id=\"JHN\">43 John</id><h>John</h><toc level=\"1\">John</toc><c id=\"1\"/>\n<s level=\"1\">A heading</s><p><v id=\"1\" bcv=\"JHN.1.1\"/>In the <w s=\"H1\">beginning</w> was the Word &amp; more. <ve/><v id=\"2\"/>The light <f caller=\"+\"><fr>1:2 </fr><ft>A <fq>note</fq></ft></f>shines\n</p><q level=\"1\">in the darkness.<ve/></q></p><c id=\"2\"/><p><v id=\"1-2\"/><wj>&#8220;Follow me&#8221;</wj> he said.<ve/></p></book></usfx>",
+  "osis": "<osis><osisText><header><title>x</title></header><div type=\"book\" osisID=\"John\"><title>John</title><chapter osisID=\"John.1\" sID=\"a\"/><p><verse osisID=\"John.1.1\" sID=\"v1\" n=\"1\"/><q who=\"Jesus\" sID=\"q\" marker=\"\"/>In the <transChange type=\"added\">very</transChange> beginning.<note n=\"1\">A note</note><q eID=\"q\"/><verse eID=\"v1\"/><verse sID=\"v2\" osisID=\"John.1.2\" n=\"2\"/><l>First line</l><l>second <divineName>Lord</divineName></l><verse eID=\"v2\"/></p></div><div osisID=\"Jude\"><verse osisID=\"Jude.1.1\">As a container.</verse></div></osisText></osis>",
+  "zefania": "﻿<XMLBIBLE><!-- c --><INFORMATION><title>T</title></INFORMATION><BIBLEBOOK bnumber=\"43\" bname=\"John\"><CHAPTER cnumber=\"1\"><CAPTION>Head</CAPTION><VERS vnumber=\"1\">In [the] beginning<NOTE>n</NOTE> was.</VERS>\n<VERS vnumber=\"2\">Second &quot;verse&quot;</VERS></CHAPTER></BIBLEBOOK></XMLBIBLE>"
+ },
+ "chapters": {
+  "usfx": [
+   [
+    "John",
+    1,
+    "John 1:1 In the beginning was the Word & more.\nJohn 1:2 The light shines in the darkness."
+   ],
+   [
+    "John",
+    2,
+    "John 2:1 “Follow me” he said."
+   ]
+  ],
+  "osis": [
+   [
+    "John",
+    1,
+    "John 1:1 In the very beginning.\nJohn 1:2 First line second Lord"
+   ],
+   [
+    "Jude",
+    1,
+    "Jude 1:1 As a container."
+   ]
+  ],
+  "zefania": [
+   [
+    "John",
+    1,
+    "John 1:1 In [the] beginning was.\nJohn 1:2 Second \"verse\""
+   ]
+  ]
+ },
+ "robots": [
+  [
+   "",
+   "https://a.test/x",
+   true
+  ],
+  [
+   "User-agent: *\nDisallow: /",
+   "https://a.test/x",
+   false
+  ],
+  [
+   "User-agent: GPTBot\nDisallow: /\n\nUser-agent: *\nDisallow: /private/ # no\nAllow: /private/ok",
+   "https://a.test/commentary/john/3-16.html",
+   true
+  ],
+  [
+   "User-agent: *\nDisallow: /private/\nAllow: /private/ok",
+   "https://a.test/private/ok/1",
+   true
+  ],
+  [
+   "User-agent: *\nDisallow: /private/",
+   "https://a.test/private/x",
+   false
+  ],
+  [
+   "User-agent: *\nDisallow:",
+   "https://a.test/x",
+   true
+  ],
+  [
+   "User-agent: Tolle\nUser-agent: Other\nDisallow: /a\n\nUser-agent: *\nDisallow: /",
+   "https://a.test/b",
+   true
+  ],
+  [
+   "User-agent: *\nDisallow: /*settrans=",
+   "https://a.test/c?x=1&settrans=kjv",
+   false
+  ],
+  [
+   "User-agent: *\nDisallow: /*.php$",
+   "https://a.test/c.php?x",
+   true
+  ],
+  [
+   "User-agent: *\nDisallow: /*.php$",
+   "https://a.test/c.php",
+   false
+  ]
+ ]
+}

@@ -11,5 +11,6 @@ import builder from './builder/index.js';
 import ask from './ask/index.js';
 import chat from './chat/index.js';
 import calling from './calling/index.js';
+import offline from './offline/index.js';
 
-export default [reading, ask, library, chat, research, insights, builder, calling];
+export default [reading, ask, library, chat, research, insights, builder, calling, offline];

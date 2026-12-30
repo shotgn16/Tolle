@@ -14,6 +14,7 @@
 //   engine.summary(() => ({ … }))                 numbers for the home screen
 //   engine.notify(title, body, action)            show a notification on this device
 //   engine.onSettings((changed) => …)             run after settings are saved
+//   engine.activity((since) => [{ book, chapter, at, key }])   which books were studied, for the offline library
 import SHARED from './shared.js';
 import { AIError, listModels, ONDEVICE_MODELS, PROVIDERS } from './ai.js';
 import { booksPayload, parseRefs } from './bible.js';
@@ -25,6 +26,7 @@ import { exportAll, flush, fromB64, importAll, init as initStore, toB64 } from '
 const routes = [];
 const summaries = [];
 const settingHooks = [];
+const activities = [];
 const pending = [];     // notifications waiting for the app to show them
 let nextNote = 1;
 let ready = null;
@@ -46,6 +48,10 @@ const engine = {
   jobs(kinds, feature = null) { jobs.register(kinds, feature); },
   summary(fn, feature = null) { summaries.push({ fn, feature }); },
   onSettings(fn) { settingHooks.push(fn); },
+  activity(fn, feature = null) { activities.push({ fn, feature }); },
+  /** Everything the features report since a time: [{ feature, book, chapter, at, key }]. */
+  used: (since) => activities.flatMap(({ fn, feature }) => fn(since).map((e) => ({ feature, ...e }))),
+  enabled: (id) => enabled(id),
   notify(title, body, action = '') { pending.push({ id: nextNote++, title, body, action }); },
 };
 
@@ -147,7 +153,8 @@ async function unpackBackup(text, password) {
 
 // ---------------------------------------------------------------- start-up
 const COLLECTIONS = ['jobs', 'settings', 'instructions', 'features', 'studies', 'entries', 'files', 'source_cache',
-  'calling_sessions', 'calling_messages', 'chat_threads', 'chat_messages', 'reading_sessions', 'app_sessions'];
+  'calling_sessions', 'calling_messages', 'chat_threads', 'chat_messages', 'reading_sessions', 'app_sessions',
+  'offline_packs', 'offline_items', 'offline_versions', 'offline_log'];
 
 export function start(featureDefs) {
   if (!ready) {
@@ -165,6 +172,9 @@ export function start(featureDefs) {
           summary: (fn) => engine.summary(fn, f.id),
           notify: engine.notify,
           onSettings: engine.onSettings,
+          activity: (fn) => engine.activity(fn, f.id),
+          used: engine.used,
+          enabled: engine.enabled,
         });
       }
     })();

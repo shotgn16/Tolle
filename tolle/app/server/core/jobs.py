@@ -100,7 +100,8 @@ def system_message(cfg) -> dict:
 
 
 def source_meta(results) -> list[dict]:
-    return [{"name": r["name"], "ref": r["ref"], "url": r["url"], "ok": r["ok"]} for r in results]
+    return [{"name": r["name"], "ref": r["ref"], "url": r["url"], "ok": r["ok"],
+             "origin": r.get("origin"), "saved_at": r.get("saved_at")} for r in results]
 
 
 def model_meta(meta, params, model, thinking_text) -> dict:
