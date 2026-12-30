@@ -26,6 +26,9 @@
 - After this update, Tolle starts saving a book you've studied three times in the last 30 days. To stop that first,
   see **Offline library → Preferences**.
 - On a server and in Home Assistant, saved pages are part of your data and its backups. The limit is 500 MB per person.
+- **Updating on Android:** if your phone won't install this over an earlier version, make a backup in
+  **Settings → Account** first, then uninstall the old app, install this one and restore the backup. Phones connected to
+  a Tolle server lose nothing.
 
 ## 0.7.0
 
