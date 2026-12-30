@@ -237,7 +237,7 @@ def test_changes_wait_for_a_decision(me):
 def test_your_own_edit_survives_checks(me):
     save(me)
     pid = me.get("/api/offline").json()["packs"][0]["id"]
-    it = next(i for i in me.get(f"/api/offline/packs/{pid}").json()["items"] if i["label"] == "Ruth 1")
+    it = next(i for i in me.get(f"/api/offline/packs/{pid}?source=bible_text").json()["items"] if i["label"] == "Ruth 1")
     assert me.put(f"/api/offline/items/{it['id']}", json={"text": "just words"}).status_code == 400
     assert me.put(f"/api/offline/items/{it['id']}", json={"text": "Ruth 1:1 In my own words"}).status_code == 200
     assert me.post(f"/api/offline/items/{it['id']}/check").json()["result"] == "changed"
