@@ -1,6 +1,7 @@
 import { icon } from '../../core/icons.js';
 import { get } from '../../core/api.js';
-import { aiControls, errToast, field, h, levelPicker, runWithProgress, studyListItem, toast, mount, sectionTitle , studyList } from '../../core/ui.js';
+import { aiControls, errToast, field, h, levelPicker, runWithProgress, toast, mount, sectionTitle } from '../../core/ui.js';
+import { studyPicker } from '../../core/select.js';
 
 const PURPOSES = [
   ['', 'General study'], ['personal', 'Personal study'], ['homegroup', 'Home group'], ['preaching', 'Preaching'],
@@ -50,6 +51,7 @@ export async function render(view, query) {
     },
   }, icon('insights', 16), 'Research these passages');
 
+  const saved = studyPicker(past, 'passage', 'Passage studies you run are saved here.');
   mount(view, 
     h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, 'Passage study'),
       h('p', {}, 'Enter one or more passages and, optionally, a word, sentence or topic. The AI reads the Bible text and commentaries on each passage across your sources and applies them to your focus.'))),
@@ -62,8 +64,8 @@ export async function render(view, query) {
         field('Anything to keep in mind (optional)', keep)),
       field('Model', ai),
       go, work),
-    sectionTitle('Previous passage studies'),
-    studyList(past, 'Passage studies you run are saved here.'));
+    sectionTitle('Previous passage studies', saved.button),
+    saved.el);
   showHelp();
   if (query.passages) passages.dispatchEvent(new Event('input'));
 }

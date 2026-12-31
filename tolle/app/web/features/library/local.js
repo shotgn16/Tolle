@@ -115,7 +115,7 @@ export function register(engine) {
   });
 
   r('GET', 'files', () => (S.moveOwnFiles(), db.all('files')).sort((a, b) => b.id - a.id).map((f) => ({ id: f.id, filename: f.filename, size: f.size, study_id: f.study_id,
-    study: db.get('studies', f.study_id)?.kind === 'file' ? '' : db.get('studies', f.study_id)?.title || '', readable: S.readable(f.extracted), created_at: f.created_at })));
+    study: db.get('studies', f.study_id)?.kind === 'file' ? '' : db.get('studies', f.study_id)?.title || '', readable: S.readable(f.extracted), own: db.get('studies', f.study_id)?.kind === 'file', created_at: f.created_at })));
   r('GET', 'files/:id', async ({ params }) => {
     const [f, bytes] = await S.loadFile(params.id);
     return new Blob([bytes], { type: f.mime || 'application/octet-stream' });

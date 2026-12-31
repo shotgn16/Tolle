@@ -1,3 +1,4 @@
+import { pickList } from '../../core/select.js';
 import { icon } from '../../core/icons.js';
 import { del, get, post, waitJob } from '../../core/api.js';
 import { aiControls, confirmDialog, errToast, field, fmtDate, fmtDay, h, md, progressBox, toast, mount, sectionTitle, backLink } from '../../core/ui.js';
@@ -47,6 +48,10 @@ export async function renderList(view) {
     },
   }, icon('calling', 16), 'Begin a guided reflection');
 
+  const past = pickList({ items: sessions, nouns: ['reflection', 'reflections'], remove: (r) => del(`api/calling/${r.id}`), reload: () => get('api/calling'), empty: 'No reflections yet.',
+    render: (r) => h('a', { class: 'list-item', href: `#/calling/${r.id}` }, h('span', { class: 'kind-ic' }, icon('calling', 17)),
+      h('div', { class: 'grow' }, h('div', { class: 't' }, r.title), h('small', {}, r.focus ? r.focus.split('\n')[0].slice(0, 90) : fmtDay(r.updated_at)))) });
+
   mount(view, 
     h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, 'Discerning your calling'),
       h('p', {}, 'A guided time of prayer, Scripture and reflection. The guide assumes nothing about you – it listens to what you share and responds with one question, prayer or passage at a time to help you talk with God and reflect.'))),
@@ -57,10 +62,7 @@ export async function renderList(view) {
       go, work,
       h('p', { class: 'muted', style: { marginTop: '14px', fontSize: '.85rem' } },
         'This is a tool for reflection, not a substitute for prayer, Scripture or wise counsel. Share what you sense with a pastor, mentor or trusted believers.')),
-    sectionTitle('Your reflections'),
-    sessions.length ? h('div', { class: 'list' }, sessions.map((s) => h('a', { class: 'list-item', href: `#/calling/${s.id}` }, h('span', { class: 'kind-ic' }, icon('calling', 17)),
-      h('div', { class: 'grow' }, h('div', { class: 't' }, s.title), h('small', {}, s.focus ? s.focus.split('\n')[0].slice(0, 90) : fmtDay(s.updated_at))))))
-      : h('div', { class: 'empty' }, 'No reflections yet.'));
+    sectionTitle('Your reflections', past.button), past.el);
 }
 
 export async function renderSession(view, id) {

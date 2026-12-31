@@ -2,6 +2,7 @@
 //
 // Replies are AI tasks, so they carry on if you leave the screen or put the app away; coming back to a
 // conversation picks up the reply when it's ready (and offers "Ask again" if it never arrived).
+import { pickList } from '../../core/select.js';
 import { icon } from '../../core/icons.js';
 import { del, get, patch, post, waitJob } from '../../core/api.js';
 import { aiControls, backLink, confirmDialog, errToast, fmtDay, h, md, modal, mount, sectionTitle, toast } from '../../core/ui.js';
@@ -47,6 +48,10 @@ export async function renderHome(view) {
     return true;
   }, 'What’s on your heart?');
 
+  const past = pickList({ items: threads, nouns: ['conversation', 'conversations'], remove: (t) => del(`api/chat/${t.id}`), reload: () => get('api/chat'), empty: 'No conversations yet.',
+    render: (t) => h('a', { class: 'list-item', href: `#/chat/${t.id}` },
+      h('span', { class: 'kind-ic' }, icon('chat', 17)),
+      h('div', { class: 'grow' }, h('div', { class: 't' }, t.title), h('small', {}, t.last || fmtDay(t.updated_at)))) });
   mount(view,
     h('div', { class: 'chat-welcome' },
       h('span', { class: 'chat-mark' }, icon('chat', 26)),
@@ -55,10 +60,8 @@ export async function renderHome(view) {
       h('div', { class: 'starters' }, starters.map((s) => h('button', { class: 'chip', type: 'button', onclick: () => c.set(s) }, s)))),
     c.el,
     h('details', { class: 'extra chat-model' }, h('summary', {}, 'Model'), ai),
-    threads.length ? sectionTitle('Your conversations') : null,
-    threads.length ? h('div', { class: 'list' }, threads.map((t) => h('a', { class: 'list-item', href: `#/chat/${t.id}` },
-      h('span', { class: 'kind-ic' }, icon('chat', 17)),
-      h('div', { class: 'grow' }, h('div', { class: 't' }, t.title), h('small', {}, t.last || fmtDay(t.updated_at)))))) : null,
+    threads.length ? sectionTitle('Your conversations', past.button) : null,
+    threads.length ? past.el : null,
     h('p', { class: 'muted chat-note' },
       'Tolle is an AI, not a pastor or counsellor. For anything serious, talk to someone you trust. If you are in danger or thinking of harming yourself, call 999 (UK) or 112, or Samaritans on 116 123.'));
 }

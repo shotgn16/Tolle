@@ -482,3 +482,21 @@ button.back { padding: 0; }
 .uploads-list li span { overflow-wrap: anywhere; min-width: 0; }
 .uploads-list li small { flex: 0 1 auto; }
 .uploads-list li.failed small { color: var(--danger); }
+
+/* Choosing several things in a list (core/select.js) */
+.sel-row { -webkit-touch-callout: none; }
+.sel-row > .sel-box { display: none; }
+.sel-row.sel-on { cursor: pointer; user-select: none; -webkit-user-select: none; }
+.sel-row.sel-on > .sel-box { display: block; flex: none; width: 21px; height: 21px; margin: 0; padding: 0; accent-color: var(--brand); }
+.sel-row.sel-on :is(a, button, select, summary) { pointer-events: none; }
+.sel-row.sel-picked, a.list-item.sel-picked:hover { background: var(--brand-soft); }
+:is(.note, .off-update).sel-on > .sel-box { float: left; margin: 2px 12px 8px 0; }
+.sel-head { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+.sel-head:not(:has(button:not([hidden]))) { display: none; }
+.select-bar { position: sticky; bottom: 12px; z-index: 25; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; padding: 12px 14px;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-lg); box-shadow: 0 8px 28px rgba(10, 12, 16, .16); }
+.select-bar[hidden] { display: none; }
+.select-bar .grow { flex: 1 1 130px; }
+@media (max-width: 880px) { .select-bar { bottom: calc(74px + var(--safe-bottom)); } }
+body:has(.select-bar:not([hidden])) #toasts { bottom: 120px; }
+@media (max-width: 880px) { body:has(.select-bar:not([hidden])) #toasts { bottom: calc(196px + var(--safe-bottom)); } }

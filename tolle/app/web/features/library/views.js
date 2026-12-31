@@ -4,6 +4,7 @@ import {
   aiControls, confirmDialog, errToast, field, fileRow, h, kindLabel, legend, levelPicker, modal, noteCard,
   runWithProgress, segmented, studyListItem, toast, fmtDay, mount, backLink, studyList, sectionTitle } from '../../core/ui.js';
 
+import { count, confirmMany, each, picker, pickList, removeStudy, STUDY_NOUNS, studyActions } from '../../core/select.js';
 import * as uploads from '../../core/uploads.js';
 import { downloadAll, downloadStudy } from '../../core/export.js';
 
@@ -13,14 +14,11 @@ const ACCEPT = '.pdf,.docx,.txt,.md,.markdown,.html,.htm,.png,.jpg,.jpeg,.webp,.
 export async function renderList(view) {
   let studies = await get('api/studies?kind=notes');
   const search = h('input', { type: 'search', placeholder: 'Search your studies…' });
-  const list = h('div');
-  const draw = () => {
-    const q = search.value.toLowerCase();
-    const items = studies.filter((s) => s.title.toLowerCase().includes(q));
-    list.className = items.length ? 'list' : '';
-    list.replaceChildren(...(items.length ? items.map(studyListItem)
-      : [h('div', { class: 'empty' }, studies.length ? 'No matches.' : 'No study notes yet. Write one or upload your existing notes.')]));
-  };
+  const reload = async () => { studies = await get('api/studies?kind=notes'); return matching(); };
+  const matching = () => studies.filter((s) => s.title.toLowerCase().includes(search.value.toLowerCase()));
+  const list = pickList({ items: studies, nouns: STUDY_NOUNS, render: studyListItem, remove: removeStudy, warn: 'Their notes and files go too. This can’t be undone.',
+    extra: studyActions, reload, empty: () => (studies.length ? 'No matches.' : 'No study notes yet. Write one or upload your existing notes.') });
+  const draw = () => list.set(matching());
   search.addEventListener('input', draw);
   mount(view, 
     h('div', { class: 'page-head' },
@@ -30,9 +28,8 @@ export async function renderList(view) {
         h('button', { onclick: newNote }, icon('edit', 16), 'Write a note'),
         studies.length ? h('button', { onclick: () => downloadAll() }, icon('download', 16), 'Download all') : null,
         h('a', { class: 'btn primary', href: '#/notes/upload' }, icon('upload', 16), 'Upload notes'))),
-    uploads.card(async () => { studies = await get('api/studies?kind=notes'); draw(); }),
-    h('div', { class: 'field' }, search), list);
-  draw();
+    uploads.card(async () => { list.set(await reload()); }),
+    h('div', { class: 'field' }, search), h('div', { class: 'sel-head' }, list.button), list.el);
 }
 
 async function newNote() {
@@ -173,6 +170,16 @@ export async function renderStudy(view, id) {
     },
   }, icon('insights', 16), 'Research into this study');
 
+  // Its notes and files, which can be ticked together.
+  const parts = [...s.entries.map((e) => ({ key: `e${e.id}`, title: e.title || 'Note', entry: e })), ...s.files.map((f) => ({ key: `f${f.id}`, title: f.filename, file: f }))];
+  const PARTS = !s.files.length ? ['note', 'notes'] : !s.entries.length ? ['file', 'files'] : ['item', 'items'];
+  const sel = picker({ nouns: PARTS, reload, actions: (some) => [{ label: 'Delete', icon: 'trash', danger: true, run: async (step) => {
+    if (!await confirmMany('Delete', some, PARTS, (x) => x.title, 'This can’t be undone.')) return false;
+    await each(some, (x) => del(x.entry ? `api/entries/${x.entry.id}` : `api/files/${x.file.id}`), step);
+    return `${count(some.length, PARTS)} deleted`;
+  } }] });
+  const els = sel.rows(parts, (x) => x.key, (x) => x.title, (x) => (x.entry ? noteCard(x.entry, { onChange: reload }) : fileRow(x.file, reload)));
+
   mount(view, 
     backLink(back, kindLabel(s.kind)),
     h('div', { class: 'page-head', style: { marginTop: '8px' } },
@@ -192,9 +199,10 @@ export async function renderStudy(view, id) {
           onclick: async () => { if (await confirmDialog('Delete this whole study, its notes and files?')) { await del(`api/studies/${id}`); location.hash = back; } },
         }, 'Delete'))),
     legend(), h('div', { style: { height: '14px' } }),
-    s.entries.length ? h('div', {}, s.entries.map((e) => noteCard(e, { onChange: reload })))
-      : h('div', { class: 'empty' }, 'No notes yet. Add your own note or upload files.'),
-    s.files.length ? h('div', { style: { marginTop: '22px' } }, h('h2', {}, 'Files'), s.files.map((f) => fileRow(f, reload))) : null,
+    h('div', { class: 'sel-head' }, parts.length > 1 ? sel.button : null),
+    s.entries.length ? h('div', {}, els.slice(0, s.entries.length)) : h('div', { class: 'empty' }, 'No notes yet. Add your own note or upload files.'),
+    s.files.length ? h('div', { style: { marginTop: '22px' } }, h('h2', {}, 'Files'), els.slice(s.entries.length)) : null,
+    sel.bar,
     work,
     h('div', { style: { marginTop: '26px' }, class: 'grid two' },
       analyzePanel,

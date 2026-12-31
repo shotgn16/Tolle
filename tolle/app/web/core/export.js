@@ -148,6 +148,16 @@ export function downloadStudy(s) {
   return exportDialog(`Download “${s.title}”`, slug(s.title), async () => [s]);
 }
 
+/** Download the ones you chose from a list. */
+export function downloadSome(list) {
+  if (list.length === 1) return exportDialog(`Download “${list[0].title}”`, slug(list[0].title), async () => [await get(`api/studies/${list[0].id}`)]);
+  return exportDialog(`Download ${list.length} studies`, `${BRAND.name} studies ${new Date().toISOString().slice(0, 10)}`, async () => {
+    const full = [];
+    for (const s of list) full.push(await get(`api/studies/${s.id}`));
+    return full;
+  });
+}
+
 /** "Download all" – every study in the library, or just one kind. */
 export function downloadAll(kind = null) {
   const label = kind ? kindLabel(kind).toLowerCase() : 'studies and notes';

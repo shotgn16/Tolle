@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.9.4
+
+**Choose several things at once**
+- **Select**, or press and hold a row on a phone, puts a tick box on every row. A bar at the bottom has **Select all** and
+  what you can do. Before anything is deleted, Tolle says how many and which.
+- **Study notes, passage studies, insights and study plans:** delete, download, or move to **Your files**.
+- **Inside a study:** delete several notes and files together.
+- **Offline library:** pause, continue, check or remove several downloads; keep or replace several changed pages; delete
+  several of your files.
+- **Questions, conversations and reflections:** delete several. **Tasks:** take finished ones off the list.
+
+**Delete single pages from a download**
+- Open a download to delete some of its pages, or every page that matches the site and chapter you picked.
+- They aren't downloaded again. **Bring back** on the same screen undoes that.
+
+**Please note**
+- On Android this installs over 0.9.3.
+
 ## 0.9.3
 
 **Your files**

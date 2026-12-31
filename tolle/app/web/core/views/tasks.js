@@ -7,6 +7,7 @@ import { del, get, post, waitJob, watching } from '../api.js';
 import { hold, notify, onScreen, release, sleep } from '../background.js';
 import { icon } from '../icons.js';
 import { activeFeatures } from '../registry.js';
+import { count, each, picker } from '../select.js';
 import * as uploads from '../uploads.js';
 import { errToast, h, mount, state } from '../ui.js';
 
@@ -46,6 +47,11 @@ export async function render(view) {
 
   let timer = null;
   let alive = true;
+  const NOUNS = ['task', 'tasks'];
+  const sel = picker({ nouns: NOUNS, reload: () => refresh(), actions: (some) => [{ label: 'Remove from the list', icon: 'x', run: async (step) => {
+    await each(some, (t) => del(`api/ai/jobs/${t.id}`), step);
+    return `${count(some.length, NOUNS)} removed. What they made is kept.`;
+  } }] });
   async function refresh() {
     if (!alive || !view.isConnected) { alive = false; return; }
     let tasks;
@@ -53,11 +59,12 @@ export async function render(view) {
     const active = tasks.filter((t) => ACTIVE.has(t.status));
     const done = tasks.filter((t) => !ACTIVE.has(t.status));
     clearBtn.hidden = !done.length;
+    const finished = sel.rows(done, (t) => t.id, (t) => taskName(t.kind), (t) => row(t, refresh));
     list.replaceChildren(...(tasks.length ? [
       active.length ? h('h2', { class: 'tasks-head' }, 'In progress') : null,
       ...active.map((t) => row(t, refresh)),
-      done.length ? h('h2', { class: 'tasks-head' }, 'Finished') : null,
-      ...done.map((t) => row(t, refresh)),
+      done.length ? h('div', { class: 'section-title' }, h('h2', { class: 'tasks-head' }, 'Finished'), sel.button) : null,
+      ...finished, sel.bar,
     ].filter(Boolean) : [h('div', { class: 'empty' }, 'No tasks yet. Start a passage study, insight or study plan and it will show here while it works.')]));
     clearTimeout(timer);
     timer = setTimeout(refresh, active.length ? 2000 : 15000);

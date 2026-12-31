@@ -284,7 +284,8 @@ const unreachable = (trouble) => Object.values(trouble).some(([why]) => why === 
 
 async function download(p) {
   const first = p.kind === 'book' ? activity()[p.key]?.chapters || [] : [];
-  const pages = plan(p.kind, p.key, p.options, first);
+  const without = new Set(p.options.deleted || []);          // pages you deleted from this download
+  const pages = plan(p.kind, p.key, p.options, first).filter((x) => !without.has(x[1]));
   O.setPack(p.id, { status: 'downloading', total: pages.length, skipped: 0, message: '', retry_at: null });
   p.status = 'downloading';
   p.total = pages.length;
@@ -416,6 +417,9 @@ function addPack(kind, key, options, auto = false) {
   let id;
   if (old) {
     id = old.id;
+    // What you deleted stays deleted, except from a site you've only just ticked.
+    const fresh = new Set(plan(kind, key, { ...options, sources: options.sources.filter((s) => !old.options.sources.includes(s)) }).map((x) => x[1]));
+    if (kind !== 'bible') options.deleted = (old.options.deleted || []).filter((u) => !fresh.has(u));
     O.setPack(id, { options, status: 'queued', message: '', retry_at: null, check_started: null });
     O.unlink(id, new Set(plan(kind, key, options).map((x) => x[1])));
   } else {
@@ -442,7 +446,7 @@ function packsOut(only = null) {
   }
   return db.all('offline_packs', (p) => only == null || p.id === Number(only)).sort((a, b) => b.created_at - a.created_at || b.id - a.id).map((p) => {
     const n = counts[p.id] || { done: 0, missing: 0, bytes: 0, pending: 0, checked: 0 };
-    return { id: p.id, kind: p.kind, key: p.key, title: O.title(p), options: p.options, auto: !!p.auto,
+    return { id: p.id, kind: p.kind, key: p.key, title: O.title(p), options: { ...p.options, deleted: undefined }, deleted: (p.options.deleted || []).length, auto: !!p.auto,
       status: p.status === 'ready' && p.check_started ? 'checking' : p.status, message: p.message, doing: doing[p.id] || '',
       total: Math.max(p.total, n.done), skipped: p.skipped, check_every: p.check_every, checked_at: p.checked_at, created_at: p.created_at, ...n };
   });
@@ -520,6 +524,22 @@ export function register(e) {
   r('DELETE', 'offline/packs/:id', ({ params }) => {
     const p = O.removePack(params.id);
     if (p.kind === 'book') dismiss(p.key);        // removed on purpose: don't bring it back by itself
+    return { ok: true };
+  });
+  r('POST', 'offline/packs/:id/delete-pages', ({ params, body }) => {
+    const p = O.pack(params.id);
+    const ids = body.all ? O.items(p.id).filter((i) => (!body.source || i.source_id === body.source) && (!Number(body.chapter) || i.chapter === Number(body.chapter))).map((i) => i.id)
+      : (body.items || []).map(Number);
+    if (!ids.length) throw err(400, 'Choose which pages to delete.');
+    const out = O.deletePages(p.id, ids, body.all && !Number(body.chapter) ? body.source : '');
+    if (out.gone && p.kind === 'book') dismiss(p.key);
+    setTimeout(() => wake(), 0);
+    return out;
+  });
+  r('POST', 'offline/packs/:id/bring-back', ({ params }) => {
+    const p = O.pack(params.id);
+    O.setPack(p.id, { options: { ...p.options, deleted: [] }, status: 'queued', message: '', retry_at: null, check_started: null });
+    setTimeout(() => wake(), 0);
     return { ok: true };
   });
   r('POST', 'offline/dismiss', ({ body }) => { if (BOOK_BY_NAME[body.book]) dismiss(body.book); return { ok: true }; });

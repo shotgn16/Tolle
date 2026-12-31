@@ -1,6 +1,7 @@
 import { icon } from '../../core/icons.js';
 import { get } from '../../core/api.js';
-import { aiControls, errToast, field, h, levelPicker, runWithProgress, segmented, studyListItem, toast, mount, sectionTitle , studyList } from '../../core/ui.js';
+import { aiControls, errToast, field, h, levelPicker, runWithProgress, segmented, toast, mount, sectionTitle } from '../../core/ui.js';
+import { studyPicker } from '../../core/select.js';
 
 const MODES = [['passage', 'Bible passage'], ['topic', 'Topic'], ['life', 'Area of life']];
 const SUGGEST = {
@@ -38,6 +39,7 @@ export async function render(view, query) {
     },
   }, icon('insights', 16), 'Get insight');
 
+  const saved = studyPicker(past, 'insight', 'Insights you ask for are saved here.');
   mount(view, 
     h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, 'Insights'),
       h('p', {}, 'Ask for insight on a passage, a biblical topic, or an area of life seen through Scripture. Choose how deep you want to go.'))),
@@ -47,7 +49,7 @@ export async function render(view, query) {
       field('Level of detail', level),
       field('Model', ai),
       go, work),
-    sectionTitle('Previous insights'),
-    studyList(past, 'Insights you ask for are saved here.'));
+    sectionTitle('Previous insights', saved.button),
+    saved.el);
   drawMode();
 }

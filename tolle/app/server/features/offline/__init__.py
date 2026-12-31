@@ -24,7 +24,8 @@ router = APIRouter(prefix="/api/offline", tags=["offline"])
 
 def _pack_out(p: dict, counts: dict) -> dict:
     n = counts.get(p["id"], {"done": 0, "missing": 0, "bytes": 0, "pending": 0, "checked": 0})
-    return {"id": p["id"], "kind": p["kind"], "key": p["key"], "title": offline.title(p), "options": p["options"], "auto": p["auto"],
+    return {"id": p["id"], "kind": p["kind"], "key": p["key"], "title": offline.title(p), "options": {k: v for k, v in p["options"].items() if k != "deleted"},
+            "deleted": len(p["options"].get("deleted", [])), "auto": p["auto"],
             "status": "checking" if p["status"] == "ready" and p["check_started"] else p["status"],
             "message": p["message"], "doing": worker.now_doing.get(p["id"], ""), "total": max(p["total"], n["done"]), "skipped": p["skipped"],
             "check_every": p["check_every"], "checked_at": p["checked_at"], "created_at": p["created_at"], **n}
@@ -144,6 +145,32 @@ def pack_remove(pid: int, user: User = Depends(current_user)):
     p = offline.remove_pack(user.id, pid)
     if p["kind"] == "book":
         dismiss({"book": p["key"]}, user)         # removed on purpose: don't bring it back by itself
+    return {"ok": True}
+
+
+@router.post("/packs/{pid}/delete-pages")
+def pack_delete_pages(pid: int, body: dict = Body(...), user: User = Depends(current_user)):
+    """{"items": [ids]}, or {"all": true, "source": "", "chapter": 0} for every page that matches."""
+    p, source, chapter = offline.pack(user.id, pid), str(body.get("source") or ""), int(body.get("chapter") or 0)
+    if body.get("all"):
+        ids = [r["id"] for r in db.q("SELECT i.id FROM offline_links l JOIN offline_items i ON i.id=l.item_id WHERE l.pack_id=? "
+                                     "AND (?='' OR i.source_id=?) AND (?=0 OR i.chapter=?)", (pid, source, source, chapter, chapter))]
+    else:
+        ids = [int(i) for i in body.get("items") or []]
+    if not ids:
+        raise HTTPException(400, "Choose which pages to delete.")
+    out = offline.delete_pages(user.id, pid, ids, source if body.get("all") and not chapter else "")
+    if out["gone"] and p["kind"] == "book":
+        dismiss({"book": p["key"]}, user)
+    worker.wake()
+    return out
+
+
+@router.post("/packs/{pid}/bring-back")
+def pack_bring_back(pid: int, user: User = Depends(current_user)):
+    p = offline.pack(user.id, pid)
+    offline.set_pack(pid, options=json.dumps({**p["options"], "deleted": []}), status="queued", message="", retry_at=None, check_started=None)
+    worker.wake()
     return {"ok": True}
 
 

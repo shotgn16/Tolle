@@ -3,6 +3,7 @@ import { icon } from '../../core/icons.js';
 import {
   backLink, confirmDialog, errToast, field, fmtDate, fmtDay, h, loadSettings, modal, mount, saveSettings, segmented, state, switchEl, toast,
 } from '../../core/ui.js';
+import { confirmMany, count, each, picker, pickList } from '../../core/select.js';
 import * as uploads from '../../core/uploads.js';
 import { compare } from './diff.js';
 
@@ -62,7 +63,21 @@ async function libraryTab(root, ctx) {
   const list = h('div');
   const top = h('div');
   const suggest = h('div');
-  mount(root, suggest, top, list);
+  const DOWNLOADS = ['download', 'downloads'];
+  const all = (label, ic, action, fits) => (some) => {
+    const these = some.filter(fits);
+    return these.length ? { label, icon: ic, run: async (step) => { await each(these, (p) => patch(`api/offline/packs/${p.id}`, { action }), step); return ''; } } : null;
+  };
+  const sel = picker({ nouns: DOWNLOADS, reload: () => refresh(), actions: (some) => [
+    all('Pause', 'clock', 'pause', (p) => ['queued', 'downloading', 'checking', 'waiting'].includes(p.status))(some),
+    all('Continue', 'download', 'resume', (p) => ['paused', 'waiting'].includes(p.status))(some),
+    all('Check for changes', 'refresh', 'check', (p) => p.status === 'ready')(some),
+    { label: 'Remove', icon: 'trash', danger: true, run: async (step) => {
+      if (!await confirmMany('Remove', some, DOWNLOADS, (p) => p.title, 'Their history goes too. You can download them again later, but not texts you edited yourself.')) return false;
+      await each(some, (p) => del(`api/offline/packs/${p.id}`), step);
+      return `${count(some.length, DOWNLOADS)} removed`;
+    } }] });
+  mount(root, suggest, top, h('div', { class: 'sel-head' }, sel.button), list, sel.bar);
   async function refresh() {
     clearTimeout(timer);
     if (!alive || !root.isConnected) return;
@@ -78,7 +93,8 @@ async function libraryTab(root, ctx) {
       d.pending ? h('div', { class: 'card off-note' }, h('span', { class: 'grow' }, h('strong', {}, `${plural(d.pending, 'saved page')} ${d.pending === 1 ? 'has' : 'have'} changed online. `), 'Your copies are still in use.'),
         h('button', { class: 'small primary', onclick: () => ctx.go('updates') }, 'Review')) : null,
       d.packs.length ? h('div', { class: 'off-used' }, h('small', {}, `${size(d.bytes)} used${d.limit ? ` of ${size(d.limit)}` : ''}`), d.limit ? bar(d.bytes, d.limit) : null) : null].filter(Boolean));
-    list.replaceChildren(...(d.packs.length ? d.packs.map((p) => packRow(p, refresh))
+    const rows = sel.rows(d.packs, (p) => p.id, (p) => p.title, (p) => packRow(p, refresh));
+    list.replaceChildren(...(d.packs.length ? rows
       : [h('div', { class: 'empty' }, h('p', {}, 'Nothing saved yet. Books you study often are added here, or choose something now.'),
         h('button', { class: 'primary', onclick: () => ctx.go('add') }, icon('plus', 16), 'Browse what you can save'))]));
     const busy = d.packs.some((p) => ['queued', 'downloading', 'checking'].includes(p.status));
@@ -177,23 +193,24 @@ async function filesPart(list) {
   const button = h('button', { class: 'primary', onclick: () => input.click() }, icon('upload', 16), 'Add files');
   input.addEventListener('change', () => { if (input.files.length) uploads.add(input.files, { own: true }); input.value = ''; });
   const title = h('h2', { class: 'tasks-head' });
-  const rows = h('div');
-  const draw = async () => {
-    const files = await get('api/files');
-    title.textContent = files.length ? plural(files.length, 'file') : '';
-    rows.className = files.length ? 'list' : '';
-    rows.replaceChildren(...(files.length ? files.map((f) => h('div', { class: 'list-item' }, h('span', { class: 'kind-ic' }, icon('file', 17)),
+  const load = () => get('api/files');
+  const files = pickList({ items: await load(), nouns: ['file', 'files'], title: (f) => f.filename, reload: load, empty: 'No files yet.',
+    onCount: (n) => { title.textContent = n ? plural(n, 'file') : ''; },
+    warn: 'Tolle’s copies are deleted. Your originals aren’t touched.',
+    remove: (f) => del(f.own ? `api/studies/${f.study_id}` : `api/files/${f.id}`),
+    extra: (some) => [some.every((f) => f.own) ? { label: 'Show in Study notes', icon: 'notes', run: async (step) => {
+      await each(some, (f) => patch(`api/studies/${f.study_id}`, { kind: 'notes' }), step);
+      return `${plural(some.length, 'file')} now in Study notes`;
+    } } : null],
+    render: (f) => h('div', { class: 'list-item' }, h('span', { class: 'kind-ic' }, icon('file', 17)),
       h('div', { class: 'grow' }, h('div', { class: 't' }, h('a', { href: `#/study/${f.study_id}` }, f.filename)), h('small', {}, f.readable ? `${size(f.size)}, added ${fmtDay(f.created_at)}${f.study ? `, in “${f.study}”` : ''}`
         : 'No text could be read. If it’s a scan or a photo, open it and choose “Transcribe with AI”.')),
-      h('button', { class: 'small', onclick: async () => { try { await saveOrShare(f.filename, await fileBlob(f.id)); } catch (e) { errToast(e); } } }, icon('download', 15), 'Export')))
-      : [h('div', { class: 'empty' }, 'No files yet.')]));
-  };
-  await draw();
+      h('button', { class: 'small', onclick: async () => { try { await saveOrShare(f.filename, await fileBlob(f.id)); } catch (e) { errToast(e); } } }, icon('download', 15), 'Export')) });
   mount(list, h('p', { class: 'muted' }, `Your own commentaries, sermon notes and handouts (PDF, Word, text). Tolle keeps its own encrypted copy ${here()} and only ever reads that one: your original isn’t touched, and you can move or delete it. When you study a passage or a word, Tolle looks for it in your files and gives those parts to the AI with the other sources.`),
     h('div', { class: 'row field' }, button, input),
-    uploads.card(() => draw().catch(() => {})),
+    uploads.card(() => load().then(files.set).catch(() => {})),
     h('div', { class: 'field' }, switchEl('Use my files in studies', state.settings['sources.mine'] !== false, (v) => saveSettings({ 'sources.mine': v }))),
-    title, rows);
+    h('div', { class: 'section-title' }, title, files.button), files.el);
 }
 
 /** "1-3, 5" → [1, 2, 3, 5]; '' → [] (all); null if it can't be read. */
@@ -290,11 +307,18 @@ async function updatesTab(root, ctx) {
   }
   const again = () => { root.replaceChildren(); updatesTab(root, ctx).catch(errToast); };
   const decide = async (body, msg) => { try { await post('api/offline/updates', body); toast(msg); again(); } catch (e) { errToast(e); } };
+  const PAGES = ['page', 'pages'];
+  const choice = (label, ic, accept, msg) => (some) => ({ label, icon: ic, run: async () => {
+    await post('api/offline/updates', { accept, versions: some.map((i) => i.version_id) });
+    return `${msg} for ${count(some.length, PAGES)}`;
+  } });
+  const sel = picker({ nouns: PAGES, reload: again, actions: (some) => [choice('Keep mine', 'check', false, 'Kept your copy')(some), choice('Use online text', 'download', true, 'Using the online text')(some)] });
   mount(root, h('div', { class: 'card off-note' },
     h('span', { class: 'grow' }, h('strong', {}, `${plural(d.total, 'page')} ${d.total === 1 ? 'differs' : 'differ'} from the site. `), 'Your copies stay in use until you choose. A replaced text is kept in the page’s history.'),
     d.total > 1 ? h('button', { class: 'small', onclick: async () => { if (await confirmDialog(`Keep your copy of all ${d.total} pages? You won’t be asked about these same changes again.`, 'Keep all mine')) decide({ accept: false, all: true }, 'Kept your copies'); } }, 'Keep all mine') : null,
     d.total > 1 ? h('button', { class: 'small primary', onclick: async () => { if (await confirmDialog(`Use the online text for all ${d.total} pages? Your current texts stay in each page’s history.`, 'Use all online')) decide({ accept: true, all: true }, 'Updated'); } }, 'Use all online') : null),
-  d.items.map((i) => {
+  h('div', { class: 'sel-head' }, d.items.length > 1 ? sel.button : null),
+  sel.rows(d.items, (i) => i.version_id, (i) => i.label, (i) => {
     const area = h('div');
     const show = h('button', { class: 'small', onclick: async () => {
       if (area.childNodes.length) { area.replaceChildren(); show.textContent = 'See what changed'; return; }
@@ -307,10 +331,10 @@ async function updatesTab(root, ctx) {
       show.disabled = false;
     } }, 'See what changed');
     return h('div', { class: 'card off-update' },
-      h('div', { class: 'row' }, h('div', { class: 'grow' }, h('a', { class: 't', href: `#/offline/page/${i.id}` }, i.label), h('small', {}, `${i.source}, found ${fmtDay(i.found_at)}`)), show,
+      h('div', { class: 'row grow' }, h('div', { class: 'grow' }, h('a', { class: 't', href: `#/offline/page/${i.id}` }, i.label), h('small', {}, `${i.source}, found ${fmtDay(i.found_at)}`)), show,
         h('button', { class: 'small', onclick: () => decide({ accept: false, versions: [i.version_id] }, 'Kept your copy') }, 'Keep mine'),
         h('button', { class: 'small primary', onclick: () => decide({ accept: true, versions: [i.version_id] }, 'Updated') }, 'Use online text')), area);
-  }), d.total > d.items.length ? h('p', { class: 'muted' }, `Showing the first ${d.items.length}. The rest appear as you decide.`) : null);
+  }), sel.bar, d.total > d.items.length ? h('p', { class: 'muted' }, `Showing the first ${d.items.length}. The rest appear as you decide.`) : null);
 }
 
 // ---------------------------------------------------------------- History
@@ -425,13 +449,26 @@ export async function renderPack(view, id, query = {}) {
   const head = h('div');
   const filters = h('div', { class: 'row off-filters' });
   const list = h('div');
-  mount(view, backLink('#/offline', 'Offline library'), head, filters, list);
+  let count_ = 0;
+  let name = '';
+  const PAGES = ['page', 'pages'];
+  const sel = picker({ nouns: PAGES, total: () => count_, reload: () => load(), actions: (some, all) => [{ label: 'Delete', icon: 'trash', danger: true, run: async () => {
+    const extra = 'Their history goes too, and they aren’t downloaded again unless you bring them back.';
+    if (!(all ? await confirmDialog(`Delete all ${count(count_, PAGES)}${source || chapter ? ' that match' : ` of ${name}`}? ${extra}`) : await confirmMany('Delete', some, PAGES, (i) => i.label, extra))) return false;
+    const r = await post(`api/offline/packs/${id}/delete-pages`, all ? { all: true, source, chapter } : { items: some.map((i) => i.id) });
+    if (r.gone) location.hash = '#/offline';
+    else if (source && all) { source = ''; page = 0; } else page = 0;
+    return `${count(r.deleted, PAGES)} deleted`;
+  } }] });
+  mount(view, backLink('#/offline', 'Offline library'), head, filters, h('div', { class: 'sel-head' }, sel.button), list, sel.bar);
   async function load() {
     clearTimeout(timer);
     if (!alive || !view.isConnected) return;
     const d = await get(`api/offline/packs/${id}?source=${encodeURIComponent(source)}&chapter=${chapter}&page=${page}`);
     if (!alive) return;
     const p = d.pack;
+    count_ = d.count;
+    name = p.title;
     const [label, tone] = STATUS[p.status] || [p.status, 'working'];
     const busy = ['queued', 'downloading', 'checking'].includes(p.status);
     const every = h('select', { 'aria-label': 'Look for changes', onchange: async () => { try { await patch(`api/offline/packs/${id}`, { check_every: every.value }); toast('Saved'); } catch (e) { errToast(e); } } },
@@ -439,7 +476,10 @@ export async function renderPack(view, id, query = {}) {
     head.replaceChildren(h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, p.title),
       h('p', {}, h('span', { class: `task-status ${tone}` }, label), ` ${p.done.toLocaleString()} of ${p.total.toLocaleString()} pages, ${size(p.bytes)}`,
         p.missing ? `. ${plural(p.missing, 'page')} ${p.missing === 1 ? 'has' : 'have'} nothing on the site.` : ''),
-      p.message ? h('p', { class: 'off-msg' }, p.message) : null),
+      p.message ? h('p', { class: 'off-msg' }, p.message) : null,
+      p.deleted ? h('p', { class: 'off-msg' }, `You deleted ${plural(p.deleted, 'page')} from this download. `, h('button', { class: 'small', onclick: async () => {
+        try { await post(`api/offline/packs/${id}/bring-back`); toast('Downloading them again'); load(); } catch (e) { errToast(e); }
+      } }, 'Bring back')) : null),
     h('div', { class: 'row' }, ...packActions(p, load),
       p.kind === 'book' ? h('button', { class: 'small', onclick: async () => { if (await choose('book', p.key, p)) load(); } }, icon('edit', 15), 'Change what’s saved') : null,
       h('button', { class: 'small ghost danger', onclick: async () => {
@@ -448,13 +488,14 @@ export async function renderPack(view, id, query = {}) {
       } }, icon('trash', 15), 'Remove'))));
     if (!filters.contains(document.activeElement)) {
       filters.replaceChildren(...[
-        d.sources.length > 1 ? h('select', { 'aria-label': 'Site', onchange: (e) => { source = e.target.value; page = 0; load(); } }, h('option', { value: '' }, 'All sites'), d.sources.map((s) => h('option', { value: s.id, selected: s.id === source }, `${s.name} (${s.pages})`))) : null,
-        d.chapters.length > 1 ? h('select', { 'aria-label': 'Chapter', onchange: (e) => { chapter = +e.target.value; page = 0; load(); } }, h('option', { value: 0 }, 'All chapters'), d.chapters.map((n) => h('option', { value: n, selected: n === chapter }, `Chapter ${n}`))) : null,
+        d.sources.length > 1 ? h('select', { 'aria-label': 'Site', onchange: (e) => { source = e.target.value; page = 0; sel.stop(); load(); } }, h('option', { value: '' }, 'All sites'), d.sources.map((s) => h('option', { value: s.id, selected: s.id === source }, `${s.name} (${s.pages})`))) : null,
+        d.chapters.length > 1 ? h('select', { 'aria-label': 'Chapter', onchange: (e) => { chapter = +e.target.value; page = 0; sel.stop(); load(); } }, h('option', { value: 0 }, 'All chapters'), d.chapters.map((n) => h('option', { value: n, selected: n === chapter }, `Chapter ${n}`))) : null,
         p.status === 'ready' ? every : null].filter(Boolean));
     }
-    list.replaceChildren(...[d.items.length ? h('div', { class: 'list' }, d.items.map((i) => h('a', { class: 'list-item', href: `#/offline/page/${i.id}` },
+    const rows = sel.rows(d.items, (i) => i.id, (i) => i.label, (i) => h('a', { class: 'list-item', href: `#/offline/page/${i.id}` },
       h('div', { class: 'grow' }, h('div', { class: 't' }, i.label), h('small', {}, i.ok ? i.source : `${i.source}: nothing there on this ${i.chapter ? 'passage' : 'page'}`)),
-      i.pending ? h('span', { class: 'chip' }, 'Changed online') : null, i.earlier ? h('span', { class: 'chip' }, plural(i.earlier, 'earlier text')) : null))) : h('div', { class: 'empty' }, busy ? 'Pages appear here as they’re saved.' : 'No pages match.'),
+      i.pending ? h('span', { class: 'chip' }, 'Changed online') : null, i.earlier ? h('span', { class: 'chip' }, plural(i.earlier, 'earlier text')) : null));
+    list.replaceChildren(...[d.items.length ? h('div', { class: 'list' }, rows) : h('div', { class: 'empty' }, busy ? 'Pages appear here as they’re saved.' : 'No pages match.'),
     d.count > 100 ? h('div', { class: 'row', style: { justifyContent: 'space-between', marginTop: '14px' } },
       h('button', { class: 'small', disabled: page === 0, onclick: () => { page -= 1; load(); } }, 'Previous'), h('small', {}, `${page * 100 + 1}–${Math.min(d.count, page * 100 + 100)} of ${d.count.toLocaleString()}`),
       h('button', { class: 'small', disabled: (page + 1) * 100 >= d.count, onclick: () => { page += 1; load(); } }, 'Next')) : null].filter(Boolean));

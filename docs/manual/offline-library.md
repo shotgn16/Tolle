@@ -28,6 +28,21 @@ Sites you added yourself in **Settings → Sources** are offered too.
 
 **New sources.** When an update adds sources, the **Saved** tab offers to add them to the books you already keep.
 
+## Choosing several at once
+
+Tap **Select**, or press and hold a row. Tick what you want, or tap **Select all**, then choose from the bar at the bottom:
+
+| Where | What you can do |
+|---|---|
+| **Saved** | Pause, continue, check for changes, remove |
+| **Inside a download** | Delete pages. Pick a site or chapter first to narrow the list; **Select all** then offers every page that matches, not just the 100 shown |
+| **Changes** | Keep mine, use online text |
+| **Your files** | Delete, show in Study notes |
+
+Pages you delete from a download aren't downloaded again. **Bring back** at the top of that download gets them again, but not texts you edited yourself. A page that another download uses too stays saved there.
+
+Study notes, passage studies, insights, study plans, questions, conversations and reflections work the same way.
+
 ## Your own files
 
 **Browse & add → Your files → Add files.** Tolle reads the text once, keeps its own encrypted copy, and only uses that copy from then on. Your original isn't touched, so you can move or delete it. **Export** gives any file back exactly as you added it.

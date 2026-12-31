@@ -220,7 +220,8 @@ def _explain(trouble: dict[str, tuple[str, int]]) -> str:
 def download(p: dict) -> None:
     uid = p["user_id"]
     first = catalogue.activity(uid).get(p["key"], {}).get("chapters", []) if p["kind"] == "book" else []
-    pages = catalogue.plan(uid, p["kind"], p["key"], p["options"], first)
+    without = set(p["options"].get("deleted", []))          # pages the owner deleted from this download
+    pages = [x for x in catalogue.plan(uid, p["kind"], p["key"], p["options"], first) if x[1] not in without]
     offline.set_pack(p["id"], status="downloading", total=len(pages), skipped=0, message="", retry_at=None)
     p["status"] = "downloading"
     have = {r["url"]: r["id"] for r in db.q("SELECT url, id FROM offline_items WHERE user_id=?", (uid,))}
@@ -398,6 +399,10 @@ def add_pack(user_id: int, kind: str, key: str, options: dict, auto: bool = Fals
     now = time.time()
     r = db.q1("SELECT * FROM offline_packs WHERE user_id=? AND kind=? AND key=?", (user_id, kind, key))
     if r:
+        old = json.loads(r["options"])
+        if kind != "bible":                       # what was deleted stays deleted, except from a site only just ticked
+            fresh = {x[1] for x in catalogue.plan(user_id, kind, key, {**options, "sources": [s for s in options["sources"] if s not in old["sources"]]})}
+            options = {**options, "deleted": [u for u in old.get("deleted", []) if u not in fresh]}
         offline.set_pack(r["id"], options=json.dumps(options), status="queued", message="", retry_at=None, check_started=None)
         offline.unlink(user_id, r["id"], {x[1] for x in catalogue.plan(user_id, kind, key, options)})
         pid = r["id"]

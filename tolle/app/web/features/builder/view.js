@@ -1,6 +1,7 @@
 import { icon } from '../../core/icons.js';
 import { get } from '../../core/api.js';
-import { aiControls, errToast, field, h, levelPicker, runWithProgress, studyListItem, mount, sectionTitle , studyList } from '../../core/ui.js';
+import { aiControls, errToast, field, h, levelPicker, runWithProgress, mount, sectionTitle } from '../../core/ui.js';
+import { studyPicker } from '../../core/select.js';
 
 const AUDIENCES = [
   ['group', 'users', 'Small group'],
@@ -49,6 +50,7 @@ export async function render(view) {
     },
   }, icon('insights', 16), 'Build my study');
 
+  const saved = studyPicker(past, 'plan', 'Plans you build are saved here.');
   mount(view, 
     h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, 'Study builder'),
       h('p', {}, 'Tell Tolle who the study is for. It will suggest passages, a format with timings, leader notes and Observation / Interpretation / Application questions.'))),
@@ -68,7 +70,7 @@ export async function render(view) {
       field('Depth', level),
       field('Model', ai),
       go, work),
-    sectionTitle('Saved study plans'),
-    studyList(past, 'Plans you build are saved here.'));
+    sectionTitle('Saved study plans', saved.button),
+    saved.el);
   drawAud();
 }

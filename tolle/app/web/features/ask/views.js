@@ -1,4 +1,5 @@
 // Ask screens: the question box (also on the home screen) and a question's thread of answers.
+import { pickList, removeStudy, studyActions } from '../../core/select.js';
 import { icon } from '../../core/icons.js';
 import { get, post, runJob } from '../../core/api.js';
 import { aiControls, backLink, errToast, fmtDay, h, mount, noteCard, progressBox, sectionTitle, segmented } from '../../core/ui.js';
@@ -66,6 +67,12 @@ export async function render(view, id, query = {}) {
   if (id) return thread(view, id);
   const [recent] = await Promise.all([get('api/studies?kind=question').catch(() => [])]);
   const box = questionBox({ autofocus: true, value: query.q || '' });
+  const past = pickList({ items: recent, nouns: ['question', 'questions'], remove: removeStudy, warn: 'The answers go too. This can’t be undone.',
+    extra: (some) => studyActions(some).slice(0, 1), reload: () => get('api/studies?kind=question'), empty: 'No questions yet.',
+    render: (s) => h('a', { class: 'list-item', href: `#/ask/${s.id}` },
+      h('span', { class: 'kind-ic' }, icon('ask', 17)),
+      h('div', { class: 'grow' }, h('div', { class: 't' }, s.title),
+        h('small', {}, `${s.entries > 2 ? `${Math.floor(s.entries / 2)} questions, ` : ''}${fmtDay(s.updated_at)}`))) });
   mount(view,
     h('div', { class: 'ask-welcome' },
       h('span', { class: 'chat-mark' }, icon('ask', 26)),
@@ -73,11 +80,8 @@ export async function render(view, id, query = {}) {
       h('p', {}, 'About the Bible – a passage, a person, a teaching – or about your own life. Tolle finds the passages that speak to it, reads the commentaries and answers with references.')),
     box,
     h('div', { class: 'starters' }, EXAMPLES.map((q) => h('button', { class: 'chip', type: 'button', onclick: () => box.set(q) }, q))),
-    recent.length ? sectionTitle('Your questions') : null,
-    recent.length ? h('div', { class: 'list' }, recent.slice(0, 30).map((s) => h('a', { class: 'list-item', href: `#/ask/${s.id}` },
-      h('span', { class: 'kind-ic' }, icon('ask', 17)),
-      h('div', { class: 'grow' }, h('div', { class: 't' }, s.title),
-        h('small', {}, `${s.entries > 2 ? `${Math.floor(s.entries / 2)} questions, ` : ''}${fmtDay(s.updated_at)}`))))) : null);
+    recent.length ? sectionTitle('Your questions', past.button) : null,
+    recent.length ? past.el : null);
 }
 
 async function thread(view, id) {

@@ -339,6 +339,30 @@ def unlink(user_id: int, pack_id: int, keep_urls: set[str] | None = None) -> Non
         _sweep(c)
 
 
+def delete_pages(user_id: int, pack_id: int, ids: list[int], whole: str = "") -> dict:
+    """Delete some of a pack's pages and remember it, so they aren't downloaded again (options.deleted: their addresses).
+
+    whole: a source to leave out altogether. Returns {deleted, gone: the pack had nothing left and was removed}.
+    """
+    p, pick = pack(user_id, pack_id), set(ids)
+    mine = db.q("SELECT i.id, i.url, i.source_id FROM offline_links l JOIN offline_items i ON i.id=l.item_id WHERE l.pack_id=?", (pack_id,))
+    out, left = [r for r in mine if r["id"] in pick], [r for r in mine if r["id"] not in pick]
+    if not out and not whole:
+        return {"deleted": 0, "gone": False}
+    has, bible = {r["source_id"] for r in left}, p["kind"] == "bible"
+    srcs = [s for s in p["options"]["sources"] if s != whole and (p["status"] != "ready" or s in has)]
+    if not (left if bible else srcs):
+        remove_pack(user_id, pack_id)
+        return {"deleted": len(out), "gone": True}
+    urls = [r["url"] for r in out if bible or r["source_id"] in srcs]
+    options = {**p["options"], "sources": srcs, "deleted": list(dict.fromkeys([*p["options"].get("deleted", []), *urls]))}
+    set_pack(pack_id, options=json.dumps(options), total=max(0, p["total"] - len(out)))
+    unlink(user_id, pack_id, {r["url"] for r in left})
+    with db.tx() as c:
+        _log(c, user_id, "removed", f"{title(p)}: {len(out)} page{'' if len(out) == 1 else 's'}")
+    return {"deleted": len(out), "gone": False}
+
+
 def remove_pack(user_id: int, pack_id: int) -> dict:
     p = pack(user_id, pack_id)
     db.ex("DELETE FROM offline_packs WHERE id=?", (pack_id,))

@@ -147,7 +147,7 @@ def files_list(user: User = Depends(current_user)):
     store.move_own_files(user.id)
     titles = {r["id"]: dec(r["title_enc"]) for r in db.q("SELECT id, title_enc FROM studies WHERE user_id=? AND kind!='file'", (user.id,))}
     return [{"id": f["id"], "filename": f["filename"], "size": f["size"], "study_id": f["study_id"], "study": titles.get(f["study_id"]) or "",
-             "readable": store.readable(f["extracted"]), "created_at": f["created_at"]}
+             "readable": store.readable(f["extracted"]), "own": f["study_id"] not in titles, "created_at": f["created_at"]}
             for f in map(store.file_dict, db.q("SELECT * FROM files WHERE user_id=? ORDER BY id DESC", (user.id,)))]
 
 

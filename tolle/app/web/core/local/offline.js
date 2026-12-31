@@ -252,6 +252,26 @@ export function unlink(packId, keepUrls = null) {
   }
   dropVersions(db.all('offline_versions', (v) => gone.has(v.item_id)));
 }
+/**
+ * Delete some of a pack's pages and remember it, so they aren't downloaded again (options.deleted: their addresses).
+ * whole: a source to leave out altogether. Returns { deleted, gone: the pack had nothing left and was removed }.
+ */
+export function deletePages(packId, ids, whole = '') {
+  const p = pack(packId);
+  const pick = new Set(ids);
+  const mine = items(p.id);
+  const out = mine.filter((r) => pick.has(r.id));
+  if (!out.length && !whole) return { deleted: 0, gone: false };
+  const left = mine.filter((r) => !pick.has(r.id));
+  const has = new Set(left.map((r) => r.source_id));
+  const srcs = p.options.sources.filter((s) => s !== whole && (p.status !== 'ready' || has.has(s)));
+  if (p.kind === 'bible' ? !left.length : !srcs.length) { removePack(p.id); return { deleted: out.length, gone: true }; }
+  const urls = new Set(out.filter((r) => p.kind === 'bible' || srcs.includes(r.source_id)).map((r) => r.url));
+  setPack(p.id, { options: { ...p.options, sources: srcs, deleted: [...new Set([...(p.options.deleted || []), ...urls])] }, total: Math.max(0, p.total - out.length) });
+  unlink(p.id, new Set(left.map((r) => r.url)));
+  log('removed', `${title(p)}: ${out.length} page${out.length === 1 ? '' : 's'}`);
+  return { deleted: out.length, gone: false };
+}
 export function removePack(id) {
   const p = pack(id);
   db.remove('offline_packs', p.id);

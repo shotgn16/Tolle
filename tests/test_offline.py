@@ -204,6 +204,37 @@ def test_storage_limit_and_removal(me):
     assert me.get("/api/offline").json()["bytes"] == 0
 
 
+def test_deleting_pages(me):
+    pid = save(me)["id"]
+    url = f"/api/offline/packs/{pid}"
+    urls = lambda: {i["url"] for i in me.get(url).json()["items"]}
+    pack = lambda: me.get(url).json()["pack"]
+    some = [i for i in me.get(url).json()["items"] if i["source_id"] == "bible_text"][:2]
+    assert me.post(url + "/delete-pages", json={}).status_code == 400
+    assert me.post(url + "/delete-pages", json={"items": [i["id"] for i in some]}).json() == {"deleted": 2, "gone": False}
+    assert (pack()["done"], pack()["total"], pack()["deleted"]) == (7, 7, 2) and "deleted" not in pack()["options"]
+    # downloading again doesn't bring them back; neither does changing what's saved
+    ASKED.clear()
+    me.patch(url, json={"action": "resume"})
+    drain()
+    save(me)
+    assert not {i["url"] for i in some} & (urls() | set(ASKED)) and pack()["status"] == "ready" and pack()["total"] == 7
+    me.post(url + "/bring-back")
+    drain()
+    assert {i["url"] for i in some} <= urls() and pack()["deleted"] == 0 and pack()["done"] == 9
+    # every page of one site: the site is left out from then on, until it's ticked again
+    assert me.post(url + "/delete-pages", json={"all": True, "source": "bible_text"}).json() == {"deleted": 4, "gone": False}
+    assert "bible_text" not in pack()["options"]["sources"] and pack()["deleted"] == 0 and pack()["done"] == 5
+    save(me)
+    assert pack()["done"] == 9
+    # somebody else can't; and a download with nothing left goes altogether
+    assert offline.delete_pages.__doc__ and me.post("/api/offline/packs/999999/delete-pages", json={"all": True}).status_code == 404
+    assert me.post(url + "/delete-pages", json={"all": True, "chapter": 2}).json()["gone"] is False
+    assert me.post(url + "/delete-pages", json={"all": True}).json()["gone"] is True
+    assert me.get("/api/offline").json()["packs"] == [] and me.get("/api/offline").json()["bytes"] == 0
+    assert "Ruth" in me.get("/api/settings").json()["values"]["offline.dismissed"]
+
+
 # ---------------------------------------------------------------- nothing is replaced without a decision
 def test_changes_wait_for_a_decision(me):
     p = save(me)

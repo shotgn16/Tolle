@@ -150,6 +150,8 @@ The rule to keep when changing it: a current text is only replaced by its owner'
 
 **In the background.** `web/core/background.js` keeps the phone app running while there is work: `hold(key, text)`, `release(key)` and a `sleep` that isn't slowed down off the screen. The native side is the `TolleBackground` plugin in `mobile/plugins/local-ai` (a foreground service on Android, background time on iOS). Recent versions of Android's web engine freeze a page soon after it leaves the screen, so `BackgroundPlugin` tells the page it is still visible while there is work. For that reason, use `onScreen()` from `background.js` and never `document.visibilityState`. `tests/device/background.mjs` and `minimised.mjs` test it in the real Android app; run it with **Actions → Android emulator** after changing any of this, or how the app stores its files.
 
+**Lists.** Use `pickList` (or `picker` for unusual ones) from `web/core/select.js` for any list a person can delete from, so choosing several works the same everywhere.
+
 **A person's own files.** `core/my_files.py` (and `web/core/local/my-files.js`) picks the parts of uploads that mention a passage or word; `sources.gather` adds them to every study.
 
 A feature that knows which books someone uses can say so with `activity(user_id, since)` (`engine.activity` in `local.js`); the library adds those up.
