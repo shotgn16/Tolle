@@ -60,6 +60,7 @@ public class BackgroundService extends Service {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)     // Android 12+ would wait ten seconds
             .build();
     }
 

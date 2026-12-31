@@ -67,6 +67,8 @@ for (const [k, v] of Object.entries(got)) console.log(`    ${k}: ${v.ok} saved, 
 ok(Object.values(got).filter((v) => v.ok).length >= 6, 'the Free Use Bible API pages are read');
 
 console.log('Files on the phone');
+for (let i = 0; i < 60 && (await state()).status !== 'ready'; i += 1) await sleep(2000);
+ok((await state()).status === 'ready', `the whole book is saved (${JSON.stringify(await state())})`);
 const folder = await page.evaluate(async () => {
   const api = await import('/core/api.js');
   const F = await import('/features/offline/folder.js');
@@ -84,6 +86,8 @@ ok(/studies\.json/.test(inside) && !/\.new/.test(inside), `Tolle’s own files a
 ok(!/Kept outside/.test(adb(`shell run-as ${APP} cat files/tolle/entries.json`)), 'and are encrypted');
 
 console.log('Swiped away');
+adb(`shell am start -n ${APP}/.MainActivity`);
+await sleep(1500);
 await page.evaluate(async () => { await (await import('/core/api.js')).post('api/offline/packs', { kind: 'book', key: 'Psalms', sources: ['fub_xref', 'fub_clarke'], translations: [] }); });
 adb(`shell am start -n ${APP}/.MainActivity`);
 await sleep(5000);

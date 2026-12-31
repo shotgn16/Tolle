@@ -62,7 +62,7 @@ function wanted() {
     out.set(`Notes/${fileName(s.title)} (${s.id}).html`, { sig: `${s.updated_at}|${entries.length}|${Math.max(0, ...entries.map((e) => e.updated_at || e.created_at))}`,
       write: async (o) => { await o.add(studyPage({ ...s, entries: entries.sort((a, b) => a.id - b.id), files: db.all('files', (f) => f.study_id === s.id) })); } });
   }
-  for (const p of db.all('offline_packs', (x) => x.status === 'ready')) {
+  for (const p of db.all('offline_packs', (x) => ['ready', 'paused', 'waiting'].includes(x.status))) {
     const by = new Map();
     for (const i of O.items(p.id)) if (i.ok) { if (!by.has(i.source_name)) by.set(i.source_name, []); by.get(i.source_name).push(i); }
     for (const [name, items] of by) {
