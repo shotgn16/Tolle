@@ -28,6 +28,38 @@ await page.evaluate(() => [...document.querySelectorAll('a, button')].find((e) =
 await page.waitForSelector('.welcome-ai', { timeout: 60000 });
 const state = () => page.evaluate(async () => { const p = (await (await import('/core/api.js')).get('api/offline')).packs[0]; return { status: p.status, done: p.done, missing: p.missing, message: p.message }; });
 
+console.log('Restoring a backup');
+adb(`push ${new URL('../fixtures/backup-0.8.0.tolle', import.meta.url).pathname} /sdcard/Download/Tolle-backup.tolle`);
+adb('shell content call --uri content://media --method scan_volume --arg external_primary');
+await page.evaluate(() => { location.hash = '#/settings?tab=account'; });
+await page.waitForSelector('input[placeholder="Password for the backup file"]');
+await page.evaluate(() => {
+  document.querySelector('input[placeholder="Password for the backup file"]').value = 'correct horse';
+  [...document.querySelectorAll('button')].find((b) => b.textContent.includes('Restore a backup')).click();
+});
+const seen = () => { adb('shell uiautomator dump /sdcard/ui.xml'); return adb('shell cat /sdcard/ui.xml'); };
+const tap = (xml, re) => {
+  const node = [...xml.matchAll(/<node [^>]*>/g)].map((m) => m[0]).find((n) => re.test(n));
+  const b = node && /bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(node);
+  if (b) adb(`shell input tap ${(+b[1] + +b[3]) / 2} ${(+b[2] + +b[4]) / 2}`);
+  return !!b;
+};
+await sleep(5000);
+let ui = seen();
+if (!/Tolle-backup\.tolle/.test(ui)) {              // it opened in Recent: go to Downloads
+  tap(ui, /content-desc="Show roots"/); await sleep(2000);
+  tap(seen(), /text="Downloads"/); await sleep(3000);
+  ui = seen();
+}
+await shot('0-choose-backup');
+ok(tap(ui, /text="Tolle-backup\.tolle"/), 'Android’s file chooser lists the backup');
+await sleep(3000);
+await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => b.textContent.trim() === 'Restore').at(-1)?.click());
+await sleep(6000);
+await page.waitForSelector('.page-head', { timeout: 60000 });
+ok((await page.evaluate(async () => (await (await import('/core/api.js')).get('api/studies')).map((s) => s.title))).includes('From an older Tolle'), 'and it can be chosen and restored');
+await page.evaluate(async () => { const api = await import('/core/api.js'); for (const p of (await api.get('api/offline')).packs) await api.del(`api/offline/packs/${p.id}`); });
+
 console.log('Minimised');
 await page.evaluate(async () => {
   const api = await import('/core/api.js');

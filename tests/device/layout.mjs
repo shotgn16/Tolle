@@ -59,6 +59,10 @@ for (const [name, dev] of SIZES) {
           while (p && p !== document.body) { const o = getComputedStyle(p).overflowX; if (o === 'auto' || o === 'scroll' || o === 'hidden') { scrolls = true; break; } p = p.parentElement; }
           if (!scrolls && b.right > vw + 1) wide.push(`${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${el.className && typeof el.className === 'string' ? '.' + el.className.trim().split(/\s+/).join('.') : ''} (${Math.round(b.right)}px)`);
         }
+        for (const el of document.querySelectorAll('.switch input')) {        // squashed, the knob would slide out of it
+          const b = el.getBoundingClientRect();
+          if (b.width && Math.round(b.width) !== 38) wide.push(`switch “${el.parentElement.textContent}” is ${Math.round(b.width)}px wide, not 38`);
+        }
         const top = document.querySelector('.topbar');
         const tb = top && getComputedStyle(top).display !== 'none' ? Math.round(top.getBoundingClientRect().height) : 0;
         return { scroll: document.documentElement.scrollWidth, vw, wide: wide.slice(0, 6), topbar: tb };

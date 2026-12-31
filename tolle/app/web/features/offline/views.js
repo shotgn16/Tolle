@@ -1,4 +1,4 @@
-import { del, fileBlob, fileWriter, get, isNative, mode, patch, post, put, saveOrShare } from '../../core/api.js';
+import { accept, del, fileBlob, fileWriter, get, isNative, mode, patch, post, put, saveOrShare } from '../../core/api.js';
 import { icon } from '../../core/icons.js';
 import {
   backLink, confirmDialog, errToast, field, fmtDate, fmtDay, h, loadSettings, modal, mount, saveSettings, segmented, state, switchEl, toast,
@@ -172,7 +172,7 @@ async function addTab(root, ctx, query) {
 /** Your own PDFs and documents: read when you add them, and used in studies that touch what they're about. */
 async function filesPart(list) {
   await loadSettings(true);
-  const input = h('input', { type: 'file', multiple: true, hidden: true, accept: '.pdf,.docx,.txt,.md,.markdown,.html,.htm' });
+  const input = h('input', { type: 'file', multiple: true, hidden: true, accept: accept('.pdf,.docx,.txt,.md,.markdown,.html,.htm') });
   const button = h('button', { class: 'primary', onclick: () => input.click() }, icon('upload', 16), 'Add files');
   input.addEventListener('change', async () => {
     if (!input.files.length) return;
@@ -326,17 +326,27 @@ async function prefsTab(root) {
   const s = state.settings;
   const vals = {};
   const select = (k, options) => h('select', { onchange: (e) => { vals[k] = e.target.value; } }, options.map(([v, l]) => h('option', { value: v, selected: v === s[k] }, l)));
-  const number = (k, min, max, step = 1) => h('input', { type: 'number', min, max, step, value: s[k], oninput: (e) => { if (e.target.value !== '' && e.target.checkValidity()) vals[k] = +e.target.value; else delete vals[k]; } });
+  const numbers = [];
+  const number = (k, min, max) => { const el = h('input', { type: 'number', inputmode: 'numeric', min, max, value: s[k] }); numbers.push([k, el, min, max]); return el; };
+  const save = async () => {
+    for (const [k, el, min, max] of numbers) {
+      const n = Math.round(+el.value);
+      if (el.value === '' || !(n >= min && n <= max)) { el.focus(); toast(`Choose a number from ${min.toLocaleString()} to ${max.toLocaleString()}.`, 'error'); return; }
+      vals[k] = n;
+      el.value = n;
+    }
+    await saveSettings(vals);
+  };
   mount(root, h('div', { class: 'card' },
     field('Which text to use', select('offline.mode', [['offline', 'My saved copy first'], ['online', 'The website first'], ['only', 'Only my saved copies']]),
       '“The website first” falls back to your copy without a connection, and lists any differences under Changes. The reader and every AI note say which one was used.'),
     field('Books you study often', select('offline.auto', [['auto', 'Save them for me'], ['ask', 'Suggest them'], ['off', 'Do nothing']])),
     field('“Often” means this many times in 30 days', number('offline.often', 1, 100), 'Chapters you read, and studies, questions and notes that mention the book.'),
     field('Look for changes on the sites', select('offline.check', CHECK), 'Only looks. You decide on every change. Each download can have its own setting.'),
-    field('Storage limit (MB)', number('offline.max_mb', 10, 50000, 10), 'Downloads pause here. Nothing is deleted.'),
+    field('Storage limit (MB)', number('offline.max_mb', 10, 50000), 'Downloads pause here. Nothing is deleted.'),
     field('Earlier texts to keep for each page', number('offline.keep_versions', 1, 100)),
     mode.device() ? h('div', { class: 'field' }, switchEl('Download on Wi-Fi only', s['offline.wifi_only'], (v) => { vals['offline.wifi_only'] = v; })) : null,
-    h('button', { class: 'primary', onclick: () => saveSettings(vals) }, 'Save preferences')),
+    h('button', { class: 'primary', onclick: save }, 'Save preferences')),
   mode.device() && isNative ? folderCard(s) : null,
   mode.device() ? copyCard() : null,
   (s['offline.dismissed'] || []).length ? h('p', { class: 'muted', style: { marginTop: '14px' } }, `Not suggested or saved automatically: ${s['offline.dismissed'].join(', ')}. `,

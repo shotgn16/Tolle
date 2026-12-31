@@ -6,6 +6,10 @@ import { runOnDevice } from './ondevice.js';
 export const isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())
   || location.protocol === 'capacitor:' || location.protocol === 'file:';
 
+/** The file types to offer when choosing a file. Android's chooser blocks every type it doesn't know by name (.tolle, .md),
+    so there it offers all files and Tolle checks what it is given. */
+export const accept = (types) => (/Android/i.test(navigator.userAgent) ? null : types);
+
 export const LS = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* private mode */ } },

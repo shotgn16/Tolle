@@ -526,7 +526,7 @@ async function deviceAccountTab(root) {
   const s = state.settings;
   const name = h('input', { value: s['device.name'] || '', placeholder: 'Your name (optional)' });
   const pass = h('input', { type: 'password', autocomplete: 'new-password', placeholder: 'Password for the backup file' });
-  const fileIn = h('input', { type: 'file', accept: '.tolle,.json,application/json', hidden: true });
+  const fileIn = h('input', { type: 'file', hidden: true });        // no "accept": phones block types they don't know, such as .tolle
   fileIn.addEventListener('change', async () => {
     const f = fileIn.files[0];
     if (!f) return;
@@ -556,7 +556,11 @@ async function deviceAccountTab(root) {
             } catch (e) { errToast(e); }
           },
         }, icon('download', 15), 'Make a backup'),
-        h('button', { onclick: () => fileIn.click() }, icon('upload', 15), 'Restore a backup'), fileIn)),
+        h('button', { onclick: () => {
+          if (pass.value) { fileIn.click(); return; }
+          pass.focus();
+          toast('First enter the password you chose for the backup, then tap Restore a backup.', 'error');
+        } }, icon('upload', 15), 'Restore a backup'), fileIn)),
     h('div', { class: 'card' },
       h('h3', {}, 'Use a Tolle server instead'),
       h('p', {}, 'Connect this app to Tolle on your computer, Home Assistant or Docker to share your studies across devices. What is stored on this device stays here – make a backup first if you want to keep it.'),

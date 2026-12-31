@@ -4,7 +4,7 @@ import SHARED from './shared.js';
 import { db } from './store.js';
 
 // On a phone there's no server nearby, so start with the on-device model (a small one that suits phones).
-const DEVICE_DEFAULTS = { 'ai.provider': 'ondevice', 'ondevice.model': 'Qwen3-1.7B-q4f16_1-MLC' };
+const DEVICE_DEFAULTS = { 'device.name': '', 'ai.provider': 'ondevice', 'ondevice.model': 'Qwen3-1.7B-q4f16_1-MLC' };
 
 export const DEFAULTS = { ...SHARED.defaults, ...DEVICE_DEFAULTS };
 export const LEVELS = SHARED.levels;

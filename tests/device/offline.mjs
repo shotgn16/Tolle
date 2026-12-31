@@ -344,6 +344,34 @@ ok(left === 0, `removing everything leaves no files behind (${left})`);
 await open('#/offline?tab=prefs', '.card');
 ok(await page.locator('button:has-text("Save a copy")').count() === 1 && await page.locator('button:has-text("Load a copy")').count() === 1, 'the library can be saved to a file and loaded');
 await shot('09-preferences');
+const limit = page.locator('.field:has-text("Storage limit") input');
+await limit.fill('1024');
+await page.click('button:has-text("Save preferences")');
+await page.waitForTimeout(300);
+await open('#/offline', '.page-head');
+await open('#/offline?tab=prefs', '.card');
+ok(await limit.inputValue() === '1024' && (await call(`return (await api.get('api/offline')).limit;`)) === 1024e6, 'the storage limit you type is the one used');
+await limit.fill('5');
+await page.click('button:has-text("Save preferences")');
+ok(/Choose a number from 10/.test(await page.locator('.toast.error').last().textContent()) && (await call(`return (await api.get('api/settings')).values['offline.max_mb'];`)) === 1024, 'and one that can’t be used says so instead of “Saved”');
+
+ok(await call(`await api.put('api/settings', { 'device.name': 'Naomi' }); return (await api.get('api/settings')).values['device.name'];`) === 'Naomi', 'your name is kept');
+
+console.log('A backup from 0.8.0');
+await open('#/settings?tab=account', 'button:has-text("Restore a backup")');
+const backup = page.locator('input[type=file]');
+ok(await backup.getAttribute('accept') === null, 'phones may offer every file (they don’t know the type .tolle)');
+await page.click('button:has-text("Restore a backup")');
+ok(/First enter the password/.test(await page.locator('.toast.error').last().textContent()), 'it asks for the password first');
+await page.fill('input[placeholder="Password for the backup file"]', 'correct horse');
+const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('button:has-text("Restore a backup")')]);
+await chooser.setFiles(resolve(WEB, '../../../tests/fixtures/backup-0.8.0.tolle'));
+await Promise.all([page.waitForEvent('load'), page.locator('.modal button:has-text("Restore"), dialog button:has-text("Restore"), .dialog button:has-text("Restore")').last().click()]);
+await page.waitForSelector('.page-head');
+const old = await call(`const v = (await api.get('api/settings')).values; const f = await api.get('api/files');
+  return { titles: (await api.get('api/studies')).map((s) => s.title), name: v['device.name'], mb: v['offline.max_mb'], sources: v.sources.map((s) => s.id), file: await (await api.fileBlob(f[0].id)).text(), packs: (await api.get('api/offline')).packs.map((p) => p.key) };`);
+ok(old.titles.includes('From an older Tolle') && old.mb === 700 && old.file.includes('a handout'), 'notes, files and settings are back');
+ok(old.packs.includes('Ruth') && old.sources.includes('fub_clarke'), 'saved books download again, and the new sources are there');
 ok(!errors.length, `no script errors${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);
 
 await browser.close();

@@ -1,5 +1,5 @@
 import { icon } from '../../core/icons.js';
-import { api, del, get, patch, post } from '../../core/api.js';
+import { accept, api, del, get, patch, post } from '../../core/api.js';
 import {
   aiControls, confirmDialog, errToast, field, fileRow, h, kindLabel, legend, levelPicker, modal, noteCard,
   runWithProgress, segmented, studyListItem, toast, fmtDay, mount, backLink, studyList, sectionTitle } from '../../core/ui.js';
@@ -58,7 +58,7 @@ export async function renderUpload(view, query) {
   const target = h('select', {},
     h('option', { value: '' }, '— Create new study/studies —'),
     existing.map((s) => h('option', { value: s.id, selected: String(s.id) === query.study }, `Add to: ${s.title}`)));
-  const input = h('input', { type: 'file', multiple: true, accept: ACCEPT });
+  const input = h('input', { type: 'file', multiple: true, accept: accept(ACCEPT) });
   const table = h('div');
   const status = h('div');
   const modeSeg = segmented([

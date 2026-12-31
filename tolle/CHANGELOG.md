@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.1
+
+**Fixed**
+- **Restore a backup** on phones: Android refused to let you choose your `.tolle` file. Backups made with 0.8.0 and 0.9.0
+  are fine and can be restored. Adding Markdown files had the same problem.
+- **Offline library → Preferences → Storage limit** keeps the number you type, such as 1024. A number that can't be used
+  now says so instead of showing "Saved".
+- **Settings → Account → Your name** is kept on phones running on their own.
+- Switches keep their shape beside a long label.
+
+**Please note**
+- On Android this installs over 0.9.0: nothing to uninstall, and nothing is lost.
+
 ## 0.9.0
 
 **Keeps working in the background**
