@@ -26,10 +26,13 @@ router = APIRouter(prefix="/api", tags=["library"])
 # ---------------------------------------------------------------- studies & notes
 @router.get("/studies")
 def studies_list(kind: str | None = None, user: User = Depends(current_user)):
+    store.move_own_files(user.id)
     sql, args = "SELECT * FROM studies WHERE user_id=?", [user.id]
     if kind:
         sql += " AND kind=?"
         args.append(kind)
+    else:
+        sql += " AND kind!='file'"
     return [store.study_dict(r) for r in db.q(sql + " ORDER BY updated_at DESC LIMIT 500", args)]
 
 
@@ -55,9 +58,13 @@ def studies_get(sid: int, user: User = Depends(current_user)):
 @router.patch("/studies/{sid}")
 def studies_update(sid: int, body: dict = Body(...), user: User = Depends(current_user)):
     s = store.get_study(user.id, sid)
-    meta = {**(store.study_dict(s, False)["meta"]), **(body.get("meta") or {})}
-    db.ex("UPDATE studies SET title_enc=?, meta_enc=?, updated_at=? WHERE id=?",
-          (enc(body.get("title") or dec(s["title_enc"])), enc(meta), time.time(), sid))
+    meta = store.study_dict(s, False)["meta"]
+    kind = s["kind"]
+    if {kind, body.get("kind")} == {"notes", "file"}:        # "Show in Study notes" and "Move to Your files"
+        kind, meta = body["kind"], {**meta, "source": "own"}
+    meta = {**meta, **(body.get("meta") or {})}
+    db.ex("UPDATE studies SET kind=?, title_enc=?, meta_enc=?, updated_at=? WHERE id=?",
+          (kind, enc(body.get("title") or dec(s["title_enc"])), enc(meta), time.time(), sid))
     return {"ok": True}
 
 
@@ -100,9 +107,10 @@ async def notes_upload(
     files: list[UploadFile] = File(...),
     groups: list[str] = Form(default=[]),
     study_id: int | None = Form(default=None),
+    own: str = Form(default=""),
     user: User = Depends(current_user),
 ):
-    """Bulk upload. Files that share a group name become one study."""
+    """Bulk upload. Files that share a group name become one study; own=1 puts each in "Your files" instead."""
     cfg = settings.get_all(user.id)
     grouped: "OrderedDict[str, list[tuple[UploadFile, bytes]]]" = OrderedDict()
     for i, f in enumerate(files):
@@ -110,31 +118,36 @@ async def notes_upload(
         if len(data) > MAX_UPLOAD_MB * 1024 * 1024:
             raise HTTPException(413, f"{f.filename} is larger than {MAX_UPLOAD_MB} MB.")
         group = (groups[i] if i < len(groups) and groups[i].strip() else f.filename.rsplit(".", 1)[0]).strip()
-        grouped.setdefault(group, []).append((f, data))
+        grouped.setdefault(str(i) if own == "1" else group, []).append((f, data))
 
     if study_id:
         store.get_study(user.id, study_id)
-    created, job_ids = [], []
+    created, job_ids, saved = [], [], []
     auto_vision = cfg.get("ai.vision_transcribe") and cfg.get("ai.provider") != "ondevice" and cfg.get("ai.model")
     for group, items in grouped.items():
-        sid = study_id or store.create_study(user.id, "notes", group[:200], {"source": "upload"})
+        if own == "1" and not study_id:
+            sid = store.create_study(user.id, "file", items[0][0].filename.rsplit(".", 1)[0][:200], {"source": "own"})
+        else:
+            sid = study_id or store.create_study(user.id, "notes", group[:200], {"source": "notes-upload"})
         for f, data in items:
             mime = f.content_type or ""
             text = extract_text(f.filename, mime, data)
             fid = store.save_file(user.id, sid, f.filename, mime, data, text)
+            saved.append({"id": fid, "readable": store.readable(text)})
             if auto_vision and (is_image(f.filename, mime) or (f.filename.lower().endswith(".pdf") and len(text) < 30)):
                 job_ids.append(jobs.create(user.id, "transcribe", {"file_id": fid}))
         if sid not in created:
             created.append(sid)
-    return {"studies": created, "jobs": job_ids}
+    return {"studies": created, "jobs": job_ids, "files": saved}
 
 
 @router.get("/files")
 def files_list(user: User = Depends(current_user)):
     """Every uploaded file, and whether its text could be read (a scanned page has none until it is transcribed)."""
-    titles = {r["id"]: dec(r["title_enc"]) for r in db.q("SELECT id, title_enc FROM studies WHERE user_id=?", (user.id,))}
+    store.move_own_files(user.id)
+    titles = {r["id"]: dec(r["title_enc"]) for r in db.q("SELECT id, title_enc FROM studies WHERE user_id=? AND kind!='file'", (user.id,))}
     return [{"id": f["id"], "filename": f["filename"], "size": f["size"], "study_id": f["study_id"], "study": titles.get(f["study_id"]) or "",
-             "readable": len(f["extracted"].strip()) >= 30 and not f["extracted"].startswith("[Could not read"), "created_at": f["created_at"]}
+             "readable": store.readable(f["extracted"]), "created_at": f["created_at"]}
             for f in map(store.file_dict, db.q("SELECT * FROM files WHERE user_id=? ORDER BY id DESC", (user.id,)))]
 
 
@@ -218,10 +231,11 @@ def fin_transcribe(user_id, params, meta, text, thinking, model):
 
 
 def _summary(user_id: int) -> dict:
+    store.move_own_files(user_id)
     recent = [store.study_dict(r) for r in db.q(
-        "SELECT * FROM studies WHERE user_id=? ORDER BY updated_at DESC LIMIT 6", (user_id,))]
+        "SELECT * FROM studies WHERE user_id=? AND kind!='file' ORDER BY updated_at DESC LIMIT 6", (user_id,))]
     counts = {r["kind"]: r["n"] for r in db.q(
-        "SELECT kind, COUNT(*) n FROM studies WHERE user_id=? GROUP BY kind", (user_id,))}
+        "SELECT kind, COUNT(*) n FROM studies WHERE user_id=? AND kind!='file' GROUP BY kind", (user_id,))}
     return {"recent": recent, "counts": counts}
 
 

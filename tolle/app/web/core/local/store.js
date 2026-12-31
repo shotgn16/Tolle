@@ -121,7 +121,7 @@ const cols = new Map();       // name -> { next, rows: Map(id -> record) }
 const dirty = new Set();
 let timer = null;
 // The offline library's index changes with every page downloaded, so it is saved every few seconds instead.
-const LAZY = new Set(['offline_items', 'offline_versions']);
+const LAZY = new Set(['offline_items', 'offline_versions', 'files']);
 let lazyTimer = null;
 
 export async function init(names) {

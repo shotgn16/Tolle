@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS settings (
 CREATE TABLE IF NOT EXISTS studies (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
-    kind TEXT NOT NULL,              -- notes | passage | insight | plan
+    kind TEXT NOT NULL,              -- notes | passage | insight | plan | question | file (an upload in "Your files")
     title_enc TEXT,
     meta_enc TEXT,
     created_at REAL NOT NULL,

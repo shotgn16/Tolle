@@ -3,6 +3,7 @@ import { icon } from '../../core/icons.js';
 import {
   backLink, confirmDialog, errToast, field, fmtDate, fmtDay, h, loadSettings, modal, mount, saveSettings, segmented, state, switchEl, toast,
 } from '../../core/ui.js';
+import * as uploads from '../../core/uploads.js';
 import { compare } from './diff.js';
 
 const here = () => (mode.device() ? 'on this device' : 'on your Tolle server');
@@ -174,23 +175,25 @@ async function filesPart(list) {
   await loadSettings(true);
   const input = h('input', { type: 'file', multiple: true, hidden: true, accept: accept('.pdf,.docx,.txt,.md,.markdown,.html,.htm') });
   const button = h('button', { class: 'primary', onclick: () => input.click() }, icon('upload', 16), 'Add files');
-  input.addEventListener('change', async () => {
-    if (!input.files.length) return;
-    const fd = new FormData();
-    for (const f of input.files) { fd.append('files', f); fd.append('groups', f.name.replace(/\.[^.]+$/, '')); }
-    button.disabled = true;
-    button.lastChild.textContent = 'Reading them…';
-    try { await post('api/notes/upload', fd); toast(`${plural(input.files.length, 'file')} added`); list.replaceChildren(); await filesPart(list); } catch (e) { errToast(e); button.disabled = false; button.lastChild.textContent = 'Add files'; }
-  });
-  const files = await get('api/files');
-  mount(list, h('p', { class: 'muted' }, `Your own commentaries, sermon notes and handouts (PDF, Word, text). Tolle keeps its own encrypted copy ${here()} and only ever reads that one: your original isn’t touched, and you can move or delete it. When you study a passage or a word, Tolle looks for it in your files and gives those parts to the AI with the other sources.`),
-    h('div', { class: 'row field' }, button, input),
-    h('div', { class: 'field' }, switchEl('Use my files in studies', state.settings['sources.mine'] !== false, (v) => saveSettings({ 'sources.mine': v }))),
-    files.length ? h('div', { class: 'list' }, files.map((f) => h('div', { class: 'list-item' }, h('span', { class: 'kind-ic' }, icon('file', 17)),
+  input.addEventListener('change', () => { if (input.files.length) uploads.add(input.files, { own: true }); input.value = ''; });
+  const title = h('h2', { class: 'tasks-head' });
+  const rows = h('div');
+  const draw = async () => {
+    const files = await get('api/files');
+    title.textContent = files.length ? plural(files.length, 'file') : '';
+    rows.className = files.length ? 'list' : '';
+    rows.replaceChildren(...(files.length ? files.map((f) => h('div', { class: 'list-item' }, h('span', { class: 'kind-ic' }, icon('file', 17)),
       h('div', { class: 'grow' }, h('div', { class: 't' }, h('a', { href: `#/study/${f.study_id}` }, f.filename)), h('small', {}, f.readable ? `${size(f.size)}, added ${fmtDay(f.created_at)}${f.study ? `, in “${f.study}”` : ''}`
         : 'No text could be read. If it’s a scan or a photo, open it and choose “Transcribe with AI”.')),
-      h('button', { class: 'small', onclick: async () => { try { await saveOrShare(f.filename, await fileBlob(f.id)); } catch (e) { errToast(e); } } }, icon('download', 15), 'Export'))))
-      : h('div', { class: 'empty' }, 'No files yet.'));
+      h('button', { class: 'small', onclick: async () => { try { await saveOrShare(f.filename, await fileBlob(f.id)); } catch (e) { errToast(e); } } }, icon('download', 15), 'Export')))
+      : [h('div', { class: 'empty' }, 'No files yet.')]));
+  };
+  await draw();
+  mount(list, h('p', { class: 'muted' }, `Your own commentaries, sermon notes and handouts (PDF, Word, text). Tolle keeps its own encrypted copy ${here()} and only ever reads that one: your original isn’t touched, and you can move or delete it. When you study a passage or a word, Tolle looks for it in your files and gives those parts to the AI with the other sources.`),
+    h('div', { class: 'row field' }, button, input),
+    uploads.card(() => draw().catch(() => {})),
+    h('div', { class: 'field' }, switchEl('Use my files in studies', state.settings['sources.mine'] !== false, (v) => saveSettings({ 'sources.mine': v }))),
+    title, rows);
 }
 
 /** "1-3, 5" → [1, 2, 3, 5]; '' → [] (all); null if it can't be read. */

@@ -130,6 +130,8 @@ input[type=checkbox], input[type=radio] { width: auto; accent-color: var(--brand
   font-size: .8rem; font-weight: 550; background: var(--surface-2); color: var(--ink-2); border: 1px solid var(--line); }
 .chip.ai { background: var(--ai-bg); color: var(--ai-ink); border-color: var(--ai-line); }
 .chip.ok { background: var(--brand-soft); color: var(--brand-text); border-color: transparent; }
+
+.chip.warn { color: var(--danger); border-color: currentColor; }
 button.chip { cursor: pointer; padding: 5px 12px; }
 button.chip:hover { border-color: var(--line-strong); color: var(--ink); }
 
@@ -470,3 +472,13 @@ button.back { padding: 0; }
   .off-pack .task-actions { width: 100%; }
   .off-update .grow { flex-basis: 100%; }
 }
+
+/* Files being added (core/uploads.js) */
+.uploads { display: grid; gap: 10px; margin-bottom: 16px; }
+.uploads[hidden] { display: none; }
+.uploads-head { align-items: center; }
+.uploads-list { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow: auto; }
+.uploads-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 7px 0; border-top: 1px solid var(--line); }
+.uploads-list li span { overflow-wrap: anywhere; min-width: 0; }
+.uploads-list li small { flex: 0 1 auto; }
+.uploads-list li.failed small { color: var(--danger); }

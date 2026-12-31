@@ -1,16 +1,17 @@
 import { icon } from '../../core/icons.js';
-import { accept, api, del, get, patch, post } from '../../core/api.js';
+import { accept, del, get, patch, post } from '../../core/api.js';
 import {
   aiControls, confirmDialog, errToast, field, fileRow, h, kindLabel, legend, levelPicker, modal, noteCard,
   runWithProgress, segmented, studyListItem, toast, fmtDay, mount, backLink, studyList, sectionTitle } from '../../core/ui.js';
 
+import * as uploads from '../../core/uploads.js';
 import { downloadAll, downloadStudy } from '../../core/export.js';
 
 const ACCEPT = '.pdf,.docx,.txt,.md,.markdown,.html,.htm,.png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff,image/*';
 
 // ---------------------------------------------------------------- list
 export async function renderList(view) {
-  const studies = await get('api/studies?kind=notes');
+  let studies = await get('api/studies?kind=notes');
   const search = h('input', { type: 'search', placeholder: 'Search your studies…' });
   const list = h('div');
   const draw = () => {
@@ -29,6 +30,7 @@ export async function renderList(view) {
         h('button', { onclick: newNote }, icon('edit', 16), 'Write a note'),
         studies.length ? h('button', { onclick: () => downloadAll() }, icon('download', 16), 'Download all') : null,
         h('a', { class: 'btn primary', href: '#/notes/upload' }, icon('upload', 16), 'Upload notes'))),
+    uploads.card(async () => { studies = await get('api/studies?kind=notes'); draw(); }),
     h('div', { class: 'field' }, search), list);
   draw();
 }
@@ -60,7 +62,6 @@ export async function renderUpload(view, query) {
     existing.map((s) => h('option', { value: s.id, selected: String(s.id) === query.study }, `Add to: ${s.title}`)));
   const input = h('input', { type: 'file', multiple: true, accept: accept(ACCEPT) });
   const table = h('div');
-  const status = h('div');
   const modeSeg = segmented([
     ['one', 'All in one study'],
     ['each', 'One study per file'],
@@ -99,19 +100,10 @@ export async function renderUpload(view, query) {
 
   const go = h('button', {
     class: 'primary',
-    onclick: async () => {
-      if (!files.length) return toast('Choose files first.', 'error');
-      const fd = new FormData();
-      files.forEach((f, i) => { fd.append('files', f.file); fd.append('groups', groupOf(i)); });
-      if (target.value) fd.append('study_id', target.value);
-      go.disabled = true;
-      status.replaceChildren(h('div', { class: 'progress' }, h('div', { class: 'spinner' }), 'Uploading, encrypting and reading your files…'));
-      try {
-        const r = await api('POST', 'api/notes/upload', fd);
-        toast(`Uploaded ${files.length} file(s) into ${r.studies.length} stud${r.studies.length === 1 ? 'y' : 'ies'}.`
-          + (r.jobs.length ? ' Images are being transcribed by AI in the background.' : ''));
-        location.hash = r.studies.length === 1 ? `#/study/${r.studies[0]}` : '#/notes';
-      } catch (e) { errToast(e); go.disabled = false; status.replaceChildren(); }
+    onclick: () => {
+      if (!files.length) { toast('Choose files first.', 'error'); return; }
+      uploads.add(files.map((f) => f.file), { group: (_, i) => groupOf(i), studyId: target.value || null });
+      location.hash = '#/notes';                 // the progress shows there
     },
   }, 'Upload');
 
@@ -124,8 +116,7 @@ export async function renderUpload(view, query) {
       field('How are the files organised?', modeSeg),
       field('Study title', title),
       table,
-      h('div', { class: 'row end', style: { marginTop: '16px' } }, h('a', { class: 'btn ghost', href: '#/notes' }, 'Cancel'), go),
-      status));
+      h('div', { class: 'row end', style: { marginTop: '16px' } }, h('a', { class: 'btn ghost', href: '#/notes' }, 'Cancel'), go)));
   draw();
 }
 
@@ -141,8 +132,8 @@ export async function renderStudy(view, id) {
   });
   titleEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); titleEl.blur(); } });
 
-  const back = { notes: '#/notes', passage: '#/research', insight: '#/insights', plan: '#/builder' }[s.kind] || '#/notes';
-  const navKey = { notes: 'notes', passage: 'research', insight: 'insights', plan: 'builder' }[s.kind] || 'notes';
+  const back = { notes: '#/notes', passage: '#/research', insight: '#/insights', plan: '#/builder', file: '#/offline?tab=add&show=files' }[s.kind] || '#/notes';
+  const navKey = { notes: 'notes', passage: 'research', insight: 'insights', plan: 'builder', file: 'offline' }[s.kind] || 'notes';
   document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.route === navKey));
   const meta = s.meta || {};
   const metaChips = [
@@ -191,6 +182,11 @@ export async function renderStudy(view, id) {
         h('button', { onclick: () => addNote(id, reload) }, icon('plus', 16), 'Add my note'),
         h('a', { class: 'btn', href: `#/notes/upload?study=${id}` }, icon('upload', 16), 'Add files'),
         h('button', { onclick: () => downloadStudy(s), title: 'Download your notes and the AI notes' }, icon('download', 16), 'Download'),
+        s.kind === 'file' || (s.kind === 'notes' && s.files.length && s.entries.every((e) => e.type === 'transcription'))
+          ? h('button', { onclick: async () => {
+            const to = s.kind === 'file' ? 'notes' : 'file';
+            try { await patch(`api/studies/${id}`, { kind: to }); toast(to === 'file' ? 'Moved to Your files' : 'Now in Study notes'); reload(); } catch (e) { errToast(e); }
+          } }, icon(s.kind === 'file' ? 'notes' : 'file', 16), s.kind === 'file' ? 'Show in Study notes' : 'Move to Your files') : null,
         h('button', {
           class: 'ghost danger',
           onclick: async () => { if (await confirmDialog('Delete this whole study, its notes and files?')) { await del(`api/studies/${id}`); location.hash = back; } },

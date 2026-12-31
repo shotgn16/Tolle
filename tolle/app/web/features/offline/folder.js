@@ -59,7 +59,7 @@ function wanted() {
   const out = new Map();
   for (const s of db.all('studies')) {
     const entries = db.all('entries', (e) => e.study_id === s.id);
-    out.set(`Notes/${fileName(s.title)} (${s.id}).html`, { sig: `${s.updated_at}|${entries.length}|${Math.max(0, ...entries.map((e) => e.updated_at || e.created_at))}`,
+    out.set(`${s.kind === 'file' ? 'My files' : 'Notes'}/${fileName(s.title)} (${s.id}).html`, { sig: `${s.updated_at}|${entries.length}|${Math.max(0, ...entries.map((e) => e.updated_at || e.created_at))}`,
       write: async (o) => { await o.add(studyPage({ ...s, entries: entries.sort((a, b) => a.id - b.id), files: db.all('files', (f) => f.study_id === s.id) })); } });
   }
   for (const p of db.all('offline_packs', (x) => ['ready', 'paused', 'waiting'].includes(x.status))) {
@@ -134,7 +134,7 @@ export async function clear() {
   const { root: base, files = {} } = db.doc('folder');
   if (base == null) return;
   for (const path of [...Object.keys(files), 'Read me.html', 'Contents.html']) await FS().deleteFile({ path: `${base ? `${base}/` : ''}${path}`, directory: 'DOCUMENTS' }).catch(() => {});
-  for (const dir of ['Notes', 'Library']) await FS().rmdir({ path: `${base ? `${base}/` : ''}${dir}`, directory: 'DOCUMENTS', recursive: true }).catch(() => {});
+  for (const dir of ['Notes', 'My files', 'Library']) await FS().rmdir({ path: `${base ? `${base}/` : ''}${dir}`, directory: 'DOCUMENTS', recursive: true }).catch(() => {});
   if (base) await FS().rmdir({ path: base, directory: 'DOCUMENTS' }).catch(() => {});
   db.setDoc('folder', {});
 }

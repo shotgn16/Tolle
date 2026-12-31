@@ -32,6 +32,10 @@ Sites you added yourself in **Settings → Sources** are offered too.
 
 **Browse & add → Your files → Add files.** Tolle reads the text once, keeps its own encrypted copy, and only uses that copy from then on. Your original isn't touched, so you can move or delete it. **Export** gives any file back exactly as you added it.
 
+You can add many at once. A progress box counts how many are **waiting**, **being read** and **done**, and **Show each file** lists the result for every one. It carries on when you use the rest of Tolle, and in the background on Android. Don't swipe Tolle away until it's finished: files still waiting would have to be added again.
+
+These files have their own list and don't appear under **Study notes**. When you add a note to one, or have it analysed, it becomes a study note too. **Show in Study notes** and **Move to Your files** at the top of a file's page move it yourself.
+
 When you study a passage or a word, Tolle finds the parts of your files that mention it and gives them to the AI with the other sources. The note lists each file it used. Turn this off with **Use my files in studies**.
 
 A scanned PDF is a picture of a page, so there's no text to find. Open the file's study and choose **Transcribe with AI** (needs an AI that can see images; it reads the first eight pages).

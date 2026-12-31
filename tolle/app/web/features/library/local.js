@@ -30,7 +30,7 @@ export function register(engine) {
   const r = engine.route;
 
   // ---------------------------------------------------------------- studies & notes
-  r('GET', 'studies', ({ query }) => db.all('studies', (s) => !query.kind || s.kind === query.kind)
+  r('GET', 'studies', ({ query }) => (S.moveOwnFiles(), db.all('studies', (s) => (query.kind ? s.kind === query.kind : s.kind !== 'file')))
     .sort((a, b) => b.updated_at - a.updated_at).slice(0, 500).map((s) => S.studyDict(s)));
 
   r('POST', 'studies', ({ body }) => {
@@ -53,7 +53,9 @@ export function register(engine) {
 
   r('PATCH', 'studies/:id', ({ params, body }) => {
     const s = S.getStudy(params.id);
-    db.update('studies', s.id, { title: body.title || s.title, meta: { ...s.meta, ...(body.meta || {}) }, updated_at: Date.now() / 1000 });
+    // "Show in Study notes" and "Move to Your files"
+    const kind = ['notes', 'file'].includes(s.kind) && ['notes', 'file'].includes(body.kind) ? body.kind : s.kind;
+    db.update('studies', s.id, { kind, title: body.title || s.title, meta: { ...s.meta, ...(kind !== s.kind ? { source: 'own' } : {}), ...(body.meta || {}) }, updated_at: Date.now() / 1000 });
     return { ok: true };
   });
 
@@ -82,35 +84,38 @@ export function register(engine) {
     const files = body.getAll('files');
     const groups = body.getAll('groups');
     const studyId = body.get('study_id') ? Number(body.get('study_id')) : null;
+    const own = body.get('own') === '1';                     // "Your files": one entry per file, not a study note
     const cfg = settings.all();
     const grouped = new Map();
     for (const [i, f] of files.entries()) {
       const bytes = new Uint8Array(await f.arrayBuffer());
       if (bytes.length > MAX_UPLOAD_MB * 1024 * 1024) throw Object.assign(new Error(`${f.name} is larger than ${MAX_UPLOAD_MB} MB.`), { status: 413 });
-      const group = ((groups[i] || '').trim() || f.name.replace(/\.[^.]+$/, '')).trim();
+      const group = own ? i : ((groups[i] || '').trim() || f.name.replace(/\.[^.]+$/, '')).trim();
       if (!grouped.has(group)) grouped.set(group, []);
       grouped.get(group).push([f, bytes]);
     }
     if (studyId) S.getStudy(studyId);
     const created = [];
     const jobIds = [];
+    const saved = [];
     const autoVision = cfg['ai.vision_transcribe'] && cfg['ai.provider'] !== 'ondevice' && cfg['ai.model'];
     for (const [group, items] of grouped) {
-      const sid = studyId || S.createStudy('notes', group.slice(0, 200), { source: 'upload' });
+      const sid = studyId || (own ? S.createStudy('file', items[0][0].name.replace(/\.[^.]+$/, '').slice(0, 200), { source: 'own' }) : S.createStudy('notes', group.slice(0, 200), { source: 'notes-upload' }));
       for (const [f, bytes] of items) {
         const text = await extractText(f.name, f.type || '', bytes);
         const fid = await S.saveFile(sid, f.name, f.type || '', bytes, text);
+        saved.push({ id: fid, readable: S.readable(text) });
         if (autoVision && (isImage(f.name, f.type) || (isPdf(f.name, f.type) && text.length < 30))) {
           jobIds.push(J.create('transcribe', { file_id: fid }, () => true));
         }
       }
       if (!created.includes(sid)) created.push(sid);
     }
-    return { studies: created, jobs: jobIds };
+    return { studies: created, jobs: jobIds, files: saved };
   });
 
-  r('GET', 'files', () => db.all('files').sort((a, b) => b.id - a.id).map((f) => ({ id: f.id, filename: f.filename, size: f.size, study_id: f.study_id,
-    study: db.get('studies', f.study_id)?.title || '', readable: (f.extracted || '').trim().length >= 30 && !f.extracted.startsWith('[Could not read'), created_at: f.created_at })));
+  r('GET', 'files', () => (S.moveOwnFiles(), db.all('files')).sort((a, b) => b.id - a.id).map((f) => ({ id: f.id, filename: f.filename, size: f.size, study_id: f.study_id,
+    study: db.get('studies', f.study_id)?.kind === 'file' ? '' : db.get('studies', f.study_id)?.title || '', readable: S.readable(f.extracted), created_at: f.created_at })));
   r('GET', 'files/:id', async ({ params }) => {
     const [f, bytes] = await S.loadFile(params.id);
     return new Blob([bytes], { type: f.mime || 'application/octet-stream' });
@@ -173,7 +178,8 @@ export function register(engine) {
   }));
 
   engine.summary(() => {
-    const all = db.all('studies');
+    S.moveOwnFiles();
+    const all = db.all('studies', (s) => s.kind !== 'file');
     const counts = {};
     for (const s of all) counts[s.kind] = (counts[s.kind] || 0) + 1;
     return { recent: all.sort((a, b) => b.updated_at - a.updated_at).slice(0, 6).map((s) => S.studyDict(s)), counts };

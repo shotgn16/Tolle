@@ -51,6 +51,29 @@ def test_full_flow():
                    data={"groups": ["One", "One", "Two"]})
         assert len(r.json()["studies"]) == 2
 
+        # "Your files" have their own place: not a study note, until you add a note to one
+        r = c.post("/api/notes/upload", headers=H, data={"own": "1"},
+                   files=[("files", ("Sermon.txt", b"On John 3:16, a sermon about love.", "text/plain")), ("files", ("Sermon.txt", b"z", "text/plain"))]).json()
+        assert len(r["studies"]) == 2 and [f["readable"] for f in r["files"]] == [True, False]
+        listed = lambda q="": [s["title"] for s in c.get("/api/studies" + q, headers=H).json()]
+        assert "Sermon" not in listed() and "Sermon" not in listed("?kind=notes")
+        assert [f["filename"] for f in c.get("/api/files", headers=H).json()].count("Sermon.txt") == 2
+        assert "Sermon" not in [s["title"] for s in c.get("/api/dashboard", headers=H).json().get("recent", [])]
+        c.post(f"/api/studies/{r['studies'][0]}/entries", json={"content": "My thoughts"}, headers=H)
+        assert listed("?kind=notes").count("Sermon") == 1
+        c.patch(f"/api/studies/{r['studies'][1]}", json={"kind": "notes"}, headers=H)
+        assert listed("?kind=notes").count("Sermon") == 2
+        c.patch(f"/api/studies/{sid}", json={"kind": "plan"}, headers=H)
+        assert c.get(f"/api/studies/{sid}", headers=H).json()["kind"] == "notes"
+
+        # files that 0.9.0 to 0.9.2 listed as study notes move to "Your files" by themselves; real study notes stay
+        from server.core import store
+        uid = db.q1("SELECT user_id FROM studies WHERE id=?", (sid,))["user_id"]
+        for title, name in (("Old handout", "Old handout.pdf"), ("My own title", "scan 1.pdf")):
+            store.save_file(uid, store.create_study(uid, "notes", title, {"source": "upload"}), name, "application/pdf", b"x", "text")
+        store._moved.clear()
+        assert "Old handout" not in listed("?kind=notes") and "My own title" in listed("?kind=notes")
+
         # secrets are masked
         c.put("/api/settings", json={"ai.provider": "ondevice", "openai.key": "sk-x"}, headers=H)
         assert c.get("/api/settings", headers=H).json()["values"]["openai.key"] == "••••••••"

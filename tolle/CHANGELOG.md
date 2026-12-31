@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.3
+
+**Your files**
+- Files you add under **Offline library → Your files** no longer appear as study notes. The ones 0.9.0 to 0.9.2 listed
+  there move to **Your files** by themselves. Files with a note or an analysis stay where they are.
+- **See how far it is:** a progress box counts the files waiting, being read and done, and shows the result for each. It
+  also shows under **Study notes** and **Tasks**, and in the notification when Tolle is in the background.
+- One file that can't be added no longer stops the rest, and you can try it again.
+- **Show in Study notes** and **Move to Your files** on a file's page move it yourself.
+
+**Please note**
+- On Android this installs over 0.9.2. Keep Tolle open or minimised until all files are done: swiping it away drops the
+  ones still waiting.
+
 ## 0.9.2
 
 **Fixed**

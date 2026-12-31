@@ -315,10 +315,10 @@ async function transcribe(f, btn, onChange) {
 }
 
 export function kindLabel(kind) {
-  return { notes: 'Study notes', passage: 'Passage study', insight: 'Insight', plan: 'Study plan', question: 'Question' }[kind] || kind;
+  return { notes: 'Study notes', passage: 'Passage study', insight: 'Insight', plan: 'Study plan', question: 'Question', file: 'Your files' }[kind] || kind;
 }
 
-const KIND_ICON = { notes: 'notes', passage: 'research', insight: 'insights', plan: 'builder', question: 'ask' };
+const KIND_ICON = { notes: 'notes', passage: 'research', insight: 'insights', plan: 'builder', question: 'ask', file: 'file' };
 
 export function studyList(items, emptyText) {
   return items.length ? h('div', { class: 'list' }, items.map(studyListItem)) : h('div', { class: 'empty' }, emptyText);

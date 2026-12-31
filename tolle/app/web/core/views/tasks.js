@@ -7,6 +7,7 @@ import { del, get, post, waitJob, watching } from '../api.js';
 import { hold, notify, onScreen, release, sleep } from '../background.js';
 import { icon } from '../icons.js';
 import { activeFeatures } from '../registry.js';
+import * as uploads from '../uploads.js';
 import { errToast, h, mount, state } from '../ui.js';
 
 const ACTIVE = new Set(['queued', 'running', 'client']);
@@ -41,7 +42,7 @@ export async function render(view) {
   mount(view,
     h('div', { class: 'page-head' }, h('div', {}, h('h1', {}, 'Tasks'),
       h('p', {}, 'AI work you’ve started. It carries on if you leave this screen or put the app in the background.')), clearBtn),
-    list);
+    uploads.card(), list);
 
   let timer = null;
   let alive = true;

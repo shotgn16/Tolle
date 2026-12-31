@@ -7,7 +7,8 @@
 // download, what the Bible files say and what counts as a change; that downloads are used without a
 // connection; and that nothing saved is ever replaced without a decision.
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -251,6 +252,55 @@ await page.click('button:has-text("Your files")');
 await page.waitForSelector('.list-item:has-text("Family notes.txt")');
 ok(await page.locator('.list-item button:has-text("Export")').count() === 2, 'they have their own list in the library');
 await shot('11-your-files');
+ok(!(await call(`return (await api.get('api/studies?kind=notes')).some((s) => /Browser file/.test(s.title));`)), 'nothing there yet');
+const dir = mkdtempSync(join(tmpdir(), 'tolle-files-'));
+const made = { 'Too big.pdf': Buffer.alloc(51 * 1024 * 1024), 'Photo of a page.pdf': 'not a pdf' };
+for (const n of [1, 2, 3, 4]) made[`Browser file ${n}.txt`] = `Notes on Ruth ${n}:1, long enough to be read.`;
+for (const [name, data] of Object.entries(made)) writeFileSync(join(dir, name), data);
+await page.locator('input[type=file][multiple]').setInputFiles(Object.keys(made).sort().map((name) => join(dir, name)));
+await page.waitForSelector('.uploads:not([hidden]) .chip:has-text("waiting")');
+const during = await page.locator('.uploads').innerText();
+ok(/Reading your files: \d of 6 finished/.test(during) && /\d waiting/.test(during) && /1 being read/i.test(during), `you see how far it is (${during.split('\n').slice(0, 4).join(' | ')})`);
+await page.click('.uploads button:has-text("Show each file")');
+await page.evaluate(() => { document.getElementById('toasts').replaceChildren(); document.querySelector('.uploads').scrollIntoView({ block: 'start' }); window.scrollBy(0, -90); });
+await shot('12-uploading');
+await open('#/notes', '.page-head');
+await page.waitForSelector('.uploads strong:has-text("5 files added")', { timeout: 20000 });
+ok(await page.locator('.uploads .chip:has-text("1 not added")').count() === 1, 'it carries on on another screen, and says what went wrong');
+ok(await page.locator('.list-item:has-text("Browser file")').count() === 0, 'your files aren’t listed as study notes');
+await open('#/offline?tab=add&show=files', '.list-item:has-text("Browser file 4.txt")');
+await page.click('.uploads button:has-text("Show each file")');
+ok(/Too big\.pdf\s*Not added: .*50 MB/.test(await page.locator('.uploads').innerText()) && /Photo of a page\.pdf\s*Added, but no text found/.test(await page.locator('.uploads').innerText()), 'each file has its own result');
+await page.evaluate(() => { document.getElementById('toasts').replaceChildren(); document.querySelector('.uploads').scrollIntoView({ block: 'start' }); window.scrollBy(0, -90); });
+await shot('13-uploaded');
+await page.click('.uploads button:has-text("Hide"):not(:has-text("files"))');
+const life = await page.evaluate(async () => {
+  const api = await import('/core/api.js');
+  const kinds = async () => (await api.get('api/studies?kind=notes')).map((s) => s.title);
+  const f = (await api.get('api/files')).find((x) => x.filename === 'Browser file 1.txt');
+  const own = await api.get(`api/studies/${f.study_id}`);
+  await api.post(`api/studies/${f.study_id}/entries`, { content: 'My thoughts' });
+  return { own: own.kind, after: (await kinds()).includes('Browser file 1'), recent: (await api.get('api/dashboard')).recent.map((s) => s.title) };
+});
+ok(life.own === 'file' && life.after && !life.recent.includes('Browser file 2'), 'one you add a note to becomes a study note');
+await page.evaluate(async () => {            // as 0.9.0 to 0.9.2 left them
+  const { db, flush } = await import('/core/local/store.js');
+  for (const s of db.all('studies', (x) => x.title === 'Browser file 2' || x.title === 'Browser file 3')) db.update('studies', s.id, { kind: 'notes', title: s.title.replace('file 3', 'renamed'), meta: { source: 'upload' } });
+  await flush();
+});
+await page.reload();
+await open('#/notes', '.list-item');
+ok(await page.locator('.list-item:has-text("Browser file 2")').count() === 0 && await page.locator('.list-item:has-text("Browser renamed")').count() === 1, 'files listed as study notes by an earlier version move by themselves; ones you named stay');
+await page.locator('.list-item:has-text("Browser renamed")').click();
+await page.click('button:has-text("Move to Your files")');
+await page.waitForSelector('button:has-text("Show in Study notes")');
+ok(true, 'and you can move one yourself, both ways');
+await open('#/notes/upload', 'input[type=file]');
+await page.locator('input[type=file]').setInputFiles(['Browser file 3.txt', 'Browser file 4.txt'].map((n) => join(dir, n)));
+await page.fill('input[placeholder^="Study title"]', 'Two in one');
+await page.click('button.primary:has-text("Upload")');
+await page.waitForSelector('.list-item:has-text("Two in one")', { timeout: 10000 });
+ok((await call(`const s = (await api.get('api/studies?kind=notes')).filter((x) => x.title === 'Two in one'); return s.length + '/' + s[0].files;`)) === '1/2', 'uploading to Study notes still groups files into one study');
 net.down = false;
 
 console.log('The copy you can open without Tolle');
@@ -271,7 +321,7 @@ const folder = await page.evaluate(async () => {
   const before = writes;
   const second = await F.sync();
   const quiet = writes === before;
-  const st = db.all('studies').at(-1);
+  const st = db.all('studies', (s) => s.kind !== 'file').at(-1);
   await api.patch(`api/studies/${st.id}`, { title: 'Renamed: a/b?' });
   const third = await F.sync();
   const kept = { ...disk };

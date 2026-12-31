@@ -21,8 +21,28 @@ export const touchStudy = (id) => db.update('studies', id, { updated_at: now() }
 export function addEntry(studyId, author, type, title, content, meta = {}) {
   const t = now();
   const id = db.insert('entries', { study_id: Number(studyId), author, type, title, content, meta, created_at: t, updated_at: t });
+  // A file in "Your files" that gets a note or an analysis has become a study, so list it with the others.
+  const s = db.get('studies', studyId);
+  if (s?.kind === 'file' && type !== 'transcription') db.update('studies', s.id, { kind: 'notes', meta: { ...s.meta, source: 'own' } });
   touchStudy(studyId);
   return id;
+}
+
+export const readable = (text) => (text || '').trim().length >= 30 && !text.startsWith('[Could not read');
+
+const V090 = 1798707600;
+let moved = false;
+/** 0.9.0 to 0.9.2 listed every file added to "Your files" as a study note. Put those where they belong (once per start). */
+export function moveOwnFiles() {
+  if (moved) return;
+  moved = true;
+  const stem = (n) => n.replace(/\.[^.]+$/, '').trim().slice(0, 200);
+  for (const s of db.all('studies', (x) => x.kind === 'notes' && x.created_at >= V090 && x.meta?.source === 'upload')) {
+    const files = db.all('files', (f) => f.study_id === s.id);
+    if (files.length && files.every((f) => stem(f.filename) === s.title) && !db.all('entries', (e) => e.study_id === s.id && e.type !== 'transcription').length) {
+      db.update('studies', s.id, { kind: 'file', meta: { ...s.meta, source: 'own' } });
+    }
+  }
 }
 
 export function studyDict(s, withCounts = true) {

@@ -34,8 +34,33 @@ def add_entry(user_id: int, study_id: int, author: str, type_: str, title: str, 
     eid = db.ex("INSERT INTO entries(study_id,user_id,author,type,title_enc,content_enc,meta_enc,created_at,updated_at)"
                 " VALUES(?,?,?,?,?,?,?,?,?)",
                 (study_id, user_id, author, type_, enc(title), enc(content), enc(meta or {}), now, now))
+    # A file in "Your files" that gets a note or an analysis has become a study, so list it with the others.
+    if type_ != "transcription":
+        db.ex("UPDATE studies SET kind='notes' WHERE id=? AND kind='file'", (study_id,))
     touch_study(study_id)
     return eid
+
+
+def readable(text: str) -> bool:
+    return len(text.strip()) >= 30 and not text.startswith("[Could not read")
+
+
+V090 = 1798707600
+_moved: set[int] = set()
+
+
+def move_own_files(user_id: int) -> None:
+    """0.9.0 to 0.9.2 listed every file added to "Your files" as a study note. Put those where they belong (once per start)."""
+    if user_id in _moved:
+        return
+    _moved.add(user_id)
+    for s in db.q("SELECT * FROM studies WHERE user_id=? AND kind='notes' AND created_at>=?", (user_id, V090)):
+        meta = dec_json(s["meta_enc"], {})
+        if meta.get("source") != "upload" or db.q1("SELECT 1 FROM entries WHERE study_id=? AND type!='transcription'", (s["id"],)):
+            continue
+        names = [dec(f["filename_enc"]) or "" for f in db.q("SELECT filename_enc FROM files WHERE study_id=?", (s["id"],))]
+        if names and all(n.rsplit(".", 1)[0].strip()[:200] == dec(s["title_enc"]) for n in names):
+            db.ex("UPDATE studies SET kind='file', meta_enc=? WHERE id=?", (enc({**meta, "source": "own"}), s["id"]))
 
 
 def entry_dict(r) -> dict:
