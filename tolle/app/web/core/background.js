@@ -14,9 +14,9 @@ let showing = false;
 // Whether Tolle is on the screen. On Android the page is told it's visible while work goes on in the background, because
 // it would be slowed down or frozen otherwise, so document.visibilityState can't be used for this: ask onScreen().
 let screenOn = null;
-export const onScreen = () => (screenOn ?? true) && (screenOn != null || document.visibilityState === 'visible');
+export const onScreen = () => screenOn ?? document.visibilityState === 'visible';
 window.Capacitor?.Plugins?.TolleBackground?.addListener?.('screen', ({ on }) => {
-  if (on === onScreen() && screenOn != null) return;
+  if (on === screenOn) return;
   screenOn = on;
   document.dispatchEvent(new Event('visibilitychange'));       // whoever listens for this asks onScreen()
 });

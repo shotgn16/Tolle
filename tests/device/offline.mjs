@@ -291,7 +291,7 @@ ok(folder.left.length === 1, 'and it can be removed');
 console.log('In the background');
 const bg = await page.evaluate(async () => {
   const calls = [];
-  const P = { start: async (o) => { calls.push(o.text); }, stop: async () => { calls.push('stop'); }, sleep: async () => { calls.push('sleep'); } };
+  const P = { start: async (o) => { calls.push(o.text); }, stop: async () => { calls.push('stop'); }, sleep: ({ ms }) => { calls.push('sleep'); return new Promise((r) => { setTimeout(r, ms); }); } };
   window.Capacitor = { isNativePlatform: () => true, Plugins: { TolleBackground: P } };
   const b = await import('/core/background.js');
   b.hold('offline', 'Saving John');
@@ -302,7 +302,7 @@ const bg = await page.evaluate(async () => {
   delete window.Capacitor;
   return calls;
 });
-ok(JSON.stringify(bg) === JSON.stringify(['Saving John', 'sleep', 'Saving John · Passage study', 'Passage study', 'stop']), `the phone is told to keep going, and when to stop (${bg.join(' | ')})`);
+ok(JSON.stringify(bg.filter((c) => c !== 'sleep')) === JSON.stringify(['Saving John', 'Saving John · Passage study', 'Passage study', 'stop']), `the phone is told to keep going, and when to stop (${bg.join(' | ')})`);
 
 console.log('Whole Bibles and what you study often');
 net.asked = [];

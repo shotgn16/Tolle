@@ -4,7 +4,7 @@
 // it runs on its own – even if you leave the screen or put the app in the background. This screen
 // lists them, and the watcher below keeps a count in the menu and tells you when one finishes.
 import { del, get, post, waitJob, watching } from '../api.js';
-import { hold, notify, release, sleep } from '../background.js';
+import { hold, notify, onScreen, release, sleep } from '../background.js';
 import { icon } from '../icons.js';
 import { activeFeatures } from '../registry.js';
 import { errToast, h, mount, state } from '../ui.js';
@@ -124,12 +124,12 @@ async function tick() {
   setBadge(active);
   if (mine !== turn) return;
   clearTimeout(watchTimer);
-  if (active && document.visibilityState !== 'visible') { sleep(4000).then(() => { if (mine === turn) tick(); }); return; }
-  watchTimer = setTimeout(tick, document.visibilityState === 'visible' ? (active ? 3000 : 20000) : 30000);
+  if (active && !onScreen()) { sleep(4000).then(() => { if (mine === turn) tick(); }); return; }
+  watchTimer = setTimeout(tick, onScreen() ? (active ? 3000 : 20000) : 30000);
 }
 
 // Coming back to the app: look straight away, so the count and "ready" messages are fresh.
-function onVisible() { if (document.visibilityState === 'visible') tick(); }
+function onVisible() { if (onScreen()) tick(); }
 function onStarted() { clearTimeout(watchTimer); watchTimer = setTimeout(tick, 300); }
 
 export function startWatcher() {
@@ -158,7 +158,7 @@ function setBadge(n) {
 }
 
 function announce(t) {
-  const away = document.visibilityState !== 'visible';
+  const away = !onScreen();
   // The screen that started it shows the result itself; only speak up when you're elsewhere.
   if (!away && (watching.has(t.id) || location.hash.startsWith('#/tasks'))) return;
   const name = taskName(t.kind);

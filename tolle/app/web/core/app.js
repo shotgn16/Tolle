@@ -1,7 +1,7 @@
 // App shell: sign-in, navigation, routing and background polling.
 // Screens come from the features in web/features/ – see features/index.js.
 import { get, isNative, mode, post, serverUrl, setServerUrl, signedIn, token, ApiError } from './api.js';
-import { notify } from './background.js';
+import { notify, onScreen } from './background.js';
 import { BRAND } from './brand.js';
 import { icon } from './icons.js';
 import { applyRemembered, applyTheme, themeFromSettings } from './theme.js';
@@ -273,7 +273,7 @@ function startLoops() {
   };
   poll();
   loops = [setInterval(poll, 45000)];
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') poll(); });
+  document.addEventListener('visibilitychange', () => { if (onScreen()) poll(); });
   featureStops = activeFeatures().map((f) => (f.onStart ? f.onStart() : null));
   tasksView.startWatcher();
   featureStops.push(tasksView.stopWatcher);

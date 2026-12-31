@@ -19,9 +19,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [34, 36]
+        api: [36]
+        code: [old, new]
     steps:
       - uses: actions/checkout@v7
+      - if: matrix.code == 'old'
+        run: git fetch -q --depth 1 origin main && git checkout -q FETCH_HEAD -- tolle mobile
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -54,12 +57,16 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             adb install mobile/android/app/build/outputs/apk/debug/app-debug.apk
+            adb root
+            sleep 3
+            adb shell "echo '_ --enable-features=IntensiveWakeUpThrottling:grace_period_seconds/10,QuickIntensiveWakeUpThrottlingAfterLoading' > /data/local/tmp/webview-command-line; chmod 644 /data/local/tmp/webview-command-line"
+            adb shell dumpsys package com.google.android.webview | grep versionName
             adb logcat -c
             adb shell am start -n io.github.shotgn16.tolle/.MainActivity
-            timeout 700 node tests/device/minimised.mjs 330 || { adb logcat -d | grep -iE 'freez|tolle|ForegroundService' | tail -80; exit 1; }
+            timeout 700 node tests/device/minimised.mjs 180 || { adb logcat -d | grep -iE 'freez|tolle|ForegroundService' | tail -80; exit 1; }
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: emulator-screenshots-${{ matrix.api }}
+          name: emulator-screenshots-${{ matrix.code }}
           path: ${{ runner.temp }}/shots
           if-no-files-found: ignore

@@ -7,6 +7,7 @@
 //   In the phone/tablet apps: files in the app's private folder (Capacitor Filesystem), key in the
 //   app's private preferences. Both are also protected by the phone's own encryption.
 //   In a browser (development, testing): IndexedDB.
+import { onScreen } from '../background.js';
 const ENC = new TextEncoder();
 const DEC = new TextDecoder();
 
@@ -142,7 +143,7 @@ export async function init(names) {
     }
     cols.set(name, { next: data.next || 1, rows: new Map(data.rows.map((r) => [r.id, r])) });
   }));
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+  document.addEventListener('visibilitychange', () => { if (!onScreen()) flush(); });
   window.addEventListener('pagehide', () => flush());
 }
 
