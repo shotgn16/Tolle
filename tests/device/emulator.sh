@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# What .github/workflows/android-emulator.yaml runs once the emulator is up:  emulator.sh app | minimised
+set -e
+APP=io.github.shotgn16.tolle
+log() { adb logcat -d | grep -iE "tolle|freez|llama|ggml|litert|AndroidRuntime|Capacitor|ForegroundService" | tail -150; exit 1; }
+
+adb install mobile/android/app/build/outputs/apk/debug/app-debug.apk
+adb logcat -c
+adb shell dumpsys package com.google.android.webview | grep versionName || true
+adb shell am start -n $APP/.MainActivity
+if [ "$1" = minimised ]; then
+  timeout 700 node tests/device/minimised.mjs 240 || log
+  exit 0
+fi
+timeout 420 node tests/device/background.mjs "$RUNNER_TEMP/shots" || log
+adb shell pm clear $APP
+adb shell am start -n $APP/.MainActivity
+timeout 1800 node tests/device/emulator.mjs "$RUNNER_TEMP/shots" || log

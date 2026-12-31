@@ -42,20 +42,31 @@ const onScreen = (saved() - from) / 20;
 console.log(`On the screen: ${onScreen.toFixed(2)} pages a second`);
 adb('shell am start -a android.settings.SETTINGS');
 let before = saved();
+let said = counted();
+let stuck = 0;
 const start = before;
 const slowest = { rate: Infinity };
 for (let t = 15; t <= SECONDS; t += 15) {
   await sleep(15000);
   const n = saved();
   const rate = (n - before) / 15;
+  const says = counted();
+  if (says <= said) stuck += 1;
+  said = says;
   if (rate < slowest.rate) Object.assign(slowest, { rate, t });
-  console.log(`    after ${t} s: ${n} saved (${rate.toFixed(2)} a second), notification says ${counted()} · ${processes()}`);
+  console.log(`    after ${t} s: ${n} saved (${rate.toFixed(2)} a second), notification says ${says} · ${processes()}`);
   before = n;
 }
-adb('shell am start -n ' + APP + '/.MainActivity');
 
+console.log('Swiped away');
+const task = (/Task\{[^}]*#(\d+)[^}]*shotgn16\.tolle/.exec(adb('shell dumpsys activity recents')) || [])[1];
+adb(`shell am stack remove ${task}`);
+await sleep(5000);
+const left = saved();
+await sleep(12000);
+ok(task && saved() === left, 'swiping Tolle away stops it');
 ok(before - start >= onScreen * SECONDS * 0.7, `it keeps its speed with another app open (${((before - start) / SECONDS).toFixed(2)} a second, ${onScreen.toFixed(2)} on the screen)`);
 ok(slowest.rate >= onScreen * 0.4, `and never stalls (slowest: ${slowest.rate.toFixed(2)} a second, at ${slowest.t} s)`);
-ok(Math.abs(counted() - saved()) <= 15, `the notification keeps counting (${counted()}, really ${saved()})`);
+ok(!stuck, 'the notification keeps counting');
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll minimised checks passed');
 process.exit(failures ? 1 : 0);

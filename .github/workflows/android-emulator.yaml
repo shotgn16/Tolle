@@ -1,5 +1,6 @@
 # Installs the real Android app on an emulator and runs real models in it, online and in airplane mode.
-# Run it by hand after changing the AI engines or their versions: Actions → "Android emulator" → Run workflow.
+# A second emulator, with the newest Android, checks that downloads carry on while another app is open.
+# Run it by hand after changing the AI engines, how files are stored, or anything about working in the background: Actions → "Android emulator" → Run workflow.
 name: Android emulator
 
 on:
@@ -19,11 +20,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        code: [old, new]
+        test: [app, minimised]
     steps:
       - uses: actions/checkout@v7
-      - if: matrix.code == 'old'
-        run: git fetch -q --depth 1 origin main && git checkout -q FETCH_HEAD -- tolle mobile
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -45,33 +44,29 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - name: Newest Android there is
-        id: newest
+      - name: Choose the Android version
+        id: android
         run: |
-          sdkmanager --list 2>/dev/null | grep -oE 'system-images;android-3[6-9][^ ]*x86_64' | sort -uV | tee all.txt
-          pick=$(grep -E ';google_apis(_playstore)?(_ps16k)?;' all.txt | sort -V | tail -1)
-          echo "picked $pick"
-          echo "api=$(echo "$pick" | cut -d';' -f2 | sed 's/^android-//')" >> "$GITHUB_OUTPUT"
-          echo "target=$(echo "$pick" | cut -d';' -f3)" >> "$GITHUB_OUTPUT"
+          image='system-images;android-34;google_apis;x86_64'
+          if [ '${{ matrix.test }}' = minimised ]; then      # the newest finished one: its web engine is the strictest
+            image=$(sdkmanager --list 2>/dev/null | grep -oE 'system-images;android-[0-9.]+;google_apis(_ps16k)?;x86_64' | sort -uV | tail -1)
+          fi
+          echo "Using $image"
+          echo "api=$(echo "$image" | cut -d';' -f2 | sed 's/^android-//')" >> "$GITHUB_OUTPUT"
+          echo "target=$(echo "$image" | cut -d';' -f3)" >> "$GITHUB_OUTPUT"
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: ${{ steps.newest.outputs.api }}
-          target: ${{ steps.newest.outputs.target }}
+          api-level: ${{ steps.android.outputs.api }}
+          target: ${{ steps.android.outputs.target }}
           arch: x86_64
           cores: 4
           ram-size: 6144M
           disk-size: 12G
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: |
-            adb install mobile/android/app/build/outputs/apk/debug/app-debug.apk
-            adb shell getprop ro.build.version.release
-            adb shell dumpsys package com.google.android.webview | grep versionName || true
-            adb logcat -c
-            adb shell am start -n io.github.shotgn16.tolle/.MainActivity
-            timeout 700 node tests/device/minimised.mjs 180 || { adb logcat -d | grep -iE 'freez|tolle|ForegroundService' | tail -80; exit 1; }
+          script: bash tests/device/emulator.sh ${{ matrix.test }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: emulator-screenshots-${{ matrix.code }}
+          name: emulator-screenshots-${{ matrix.test }}
           path: ${{ runner.temp }}/shots
           if-no-files-found: ignore

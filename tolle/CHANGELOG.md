@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.2
+
+**Fixed**
+- **Android: downloads and AI tasks carry on at full speed while another app is open.** On phones with a recent Android
+  they stopped soon after you left Tolle, although the notification still said "Tolle is working".
+- The number of pages in that notification keeps up.
+
+**Please note**
+- On Android this installs over 0.9.1. Downloads continue where they stopped.
+
 ## 0.9.1
 
 **Fixed**
