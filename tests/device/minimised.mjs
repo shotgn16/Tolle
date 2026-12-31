@@ -28,9 +28,11 @@ await page.waitForSelector('.choices', { timeout: 60000 });
 await page.evaluate(() => [...document.querySelectorAll('a, button')].find((e) => e.textContent.includes('On this device only')).click());
 await page.waitForSelector('.welcome-ai', { timeout: 60000 });
 await page.evaluate(async () => {
-  await (await import('/core/api.js')).post('api/offline/packs', { kind: 'book', key: 'Psalms', sources: ['fub_jfb', 'fub_gill', 'fub_clarke', 'fub_tyndale', 'fub_xref', 'fub_words'], translations: [] });
+  // The slow sites as well as the quick one, like a real library.
+  const api = await import('/core/api.js');
+  await api.post('api/offline/packs', { kind: 'book', key: 'Acts', sources: ['biblehub', 'catena', 'bst_mhc', 'enduring_word', 'fub_gill', 'fub_clarke', 'fub_xref'], translations: ['web'] });
 });
-await sleep(4000);
+await sleep(45000);                    // the quick site is done by then
 await device.close();
 await sleep(3000);
 
@@ -50,6 +52,8 @@ for (let t = 15; t <= SECONDS; t += 15) {
   console.log(`    after ${t} s: ${n} saved (${rate.toFixed(2)} a second), notification says ${counted()} · ${processes()}`);
   before = n;
 }
+adb('shell am start -n ' + APP + '/.MainActivity');
+
 ok(before - start >= onScreen * SECONDS * 0.7, `it keeps its speed with another app open (${((before - start) / SECONDS).toFixed(2)} a second, ${onScreen.toFixed(2)} on the screen)`);
 ok(slowest.rate >= onScreen * 0.4, `and never stalls (slowest: ${slowest.rate.toFixed(2)} a second, at ${slowest.t} s)`);
 ok(Math.abs(counted() - saved()) <= 15, `the notification keeps counting (${counted()}, really ${saved()})`);
