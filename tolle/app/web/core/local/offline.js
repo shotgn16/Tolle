@@ -106,6 +106,23 @@ export async function saveNew(packId, url, src, label, chapter, text, etag = '',
   if (ready) db.update('offline_items', id, { ok: 1, current: addVersion(id, ready, 'download', 'current', at) });
 }
 
+/** A page from another copy of the library (transfer.js), with its history. */
+export function addCopy(row, versions) {
+  const old = itemByUrl(row.url);
+  if (old) {                                  // downloaded while the copy was being read
+    for (const p of row.packs) link(p, [old.id]);
+    for (const [v] of versions) removeText(v.blob).catch(() => {});
+    return false;
+  }
+  const id = db.insert('offline_items', row);
+  byUrl.set(row.url, id);
+  for (const [v, current] of versions) {
+    const vid = db.insert('offline_versions', { ...v, item_id: id });
+    if (current) db.update('offline_items', id, { current: vid });
+  }
+  return true;
+}
+
 /** Compare what the site has now with the saved copy: same | changed | waiting | declined | gone | new. */
 export async function offer(itemId, text, etag = '') {
   const r = db.get('offline_items', itemId);

@@ -22,6 +22,7 @@ export function withNewSources(sources, known) {
   for (const d of SHARED.default_sources) {
     const mine = out.find((s) => s.id === d.id);
     if (mine) {
+      if (SHARED.moved_sources[d.id] && mine.url === SHARED.moved_sources[d.id]) { mine.url = d.url; mine.name = d.name; }
       for (const k of ['parser', 'weight']) if (!(k in mine) && d[k] !== undefined) mine[k] = d[k];
       if (d.id === 'studylight' && mine.kind === 'commentary') mine.kind = 'commentaries';
     } else if (!known.includes(d.id)) out.push({ ...d });

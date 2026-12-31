@@ -146,7 +146,11 @@ The data folder holds `tolle.db` (the encrypted database), `files/` (encrypted u
 
 The rule to keep when changing it: a current text is only replaced by its owner's action (`decide`, `edit`, `restore`). Anything found online goes through `offer()`, which files a difference as *pending*.
 
-`features/offline/` has the rest: `catalogue.py` (what can be downloaded, sizes, what's studied often), `worker.py` (the polite downloader: one thread per site, robots.txt, retries) and the routes. The phone app has the same in `core/local/offline.js` and `features/offline/local.js`; `tests/device/offline.mjs` checks that they agree.
+`features/offline/` has the rest: `catalogue.py` (what can be downloaded, sizes, what's studied often), `worker.py` (the polite downloader: one thread per site, robots.txt, retries) and the routes. The phone app has the same in `core/local/offline.js` and `features/offline/local.js`; `tests/device/offline.mjs` checks that they agree. `folder.js` writes the readable copy and `transfer.js` the one-file copy.
+
+**In the background.** `web/core/background.js` keeps the phone app running while there is work: `hold(key, text)`, `release(key)` and a `sleep` that isn't slowed down off the screen. The native side is the `TolleBackground` plugin in `mobile/plugins/local-ai` (a foreground service on Android, background time on iOS). `tests/device/background.mjs` tests it in the real Android app; run it with **Actions → Android emulator** after changing any of this, or how the app stores its files.
+
+**A person's own files.** `core/my_files.py` (and `web/core/local/my-files.js`) picks the parts of uploads that mention a passage or word; `sources.gather` adds them to every study.
 
 A feature that knows which books someone uses can say so with `activity(user_id, since)` (`engine.activity` in `local.js`); the library adds those up.
 

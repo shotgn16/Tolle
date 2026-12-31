@@ -72,7 +72,7 @@ export async function renderThread(view, id) {
   let alive = true;
 
   const bubble = (m, last) => h('div', { class: `bubble ${m.role === 'ai' ? 'ai' : 'user'}` },
-    h('div', { class: 'prose', html: md(m.content) }),
+    h('div', { class: 'prose', html: md(m.content, { ai: m.role === 'ai' }) }),
     m.role === 'ai' ? h('div', { class: 'bubble-tools' },
       h('button', { class: 'icon-btn', title: 'Copy', 'aria-label': 'Copy', onclick: () => navigator.clipboard?.writeText(m.content).then(() => toast('Copied')) }, icon('copy', 15)),
       last ? h('button', { class: 'icon-btn', title: 'Ask again', 'aria-label': 'Ask again', onclick: () => ask(`api/chat/${id}/retry`, {}) }, icon('refresh', 15)) : null) : null);

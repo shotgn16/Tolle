@@ -22,6 +22,7 @@ Rules:
 - Never invent quotations, verse numbers, original-language words, authors or sources. If you are unsure, say so plainly. Do not quote long passages from the commentaries; summarise them in your own words.
 - Quote Scripture accurately from the provided Bible text when available and name the translation.
 - Never repeat yourself. Every sentence must add something new; do not restate a point in other words or list near-synonyms. Length should come from substance – if you have nothing more to add, move on or stop.
+- Write Greek and Hebrew words in their own letters followed by how they sound, e.g. δοῦλος (doulos). Never use LaTeX, math notation or $ signs.
 - Format with Markdown headings, short paragraphs and lists. Do not wrap the answer in a code block.
 """
 instructions.register("assistant", "Ground rules for every study", _ASSISTANT_RULES, group="General",
@@ -31,7 +32,8 @@ instructions.register("assistant", "Ground rules for every study", _ASSISTANT_RU
 
 _ASSISTANT_COMPACT = """
 You are Tolle, a Bible study assistant.
-- Base what you write on the Bible text and the SOURCES. Cite a source as a Markdown link when you use it.
+- Base what you write on the Bible text and the SOURCES. When you use a source, put its name in square brackets, e.g. [Adam Clarke]. Never write web addresses: Tolle adds the links.
+- Write Greek and Hebrew in their own letters, e.g. δοῦλος (doulos). Never use LaTeX or $ signs.
 - Never make up quotations, verses or sources. If you are not sure, say so.
 - Use Markdown headings, short paragraphs and lists.
 - Say each thing once. When every section is written, stop.
@@ -79,7 +81,7 @@ def adapt_messages(cfg, messages: list[dict]) -> list[dict]:
         return messages
     # The long guidance on using the sources becomes one line: small models do better with less to follow.
     task = last[:m.start()].replace(instructions.text("sources.use"), "").rstrip()
-    src = m.group(1).strip()
+    src = re.sub(r"^URL: .*\n?", "", m.group(1), flags=re.M).strip()     # small models garble addresses; Tolle adds the links
     content = (f"<SOURCES>\n{src}\n</SOURCES>\n\n{_COMPACT_SOURCES}\n\n" if src else "") + \
         f"{task}\n\n{_COMPACT_FOCUS}"
     return [*messages[:-1], {**messages[-1], "content": content}]

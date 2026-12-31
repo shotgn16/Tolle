@@ -75,11 +75,11 @@ export async function renderSession(view, id) {
       if (m.role === 'summary') {
         return h('article', { class: 'note ai' },
           h('div', { class: 'note-head' }, h('span', { class: 'badge-ai' }, icon('insights', 13), 'AI'), h('span', { class: 'title' }, 'Reflection summary'), h('small', {}, fmtDate(m.created_at))),
-          h('div', { class: 'prose', html: md(m.content) }));
+          h('div', { class: 'prose', html: md(m.content, { ai: m.role !== 'user' }) }));
       }
       return h('div', { class: `bubble ${m.role === 'ai' ? 'ai' : 'user'}` },
         m.role === 'ai' ? h('div', { style: { marginBottom: '6px' } }, h('span', { class: 'badge-ai' }, icon('insights', 13), 'AI guide')) : null,
-        h('div', { class: 'prose', html: md(m.content) }));
+        h('div', { class: 'prose', html: md(m.content, { ai: m.role !== 'user' }) }));
     }));
   };
   draw(s.messages);

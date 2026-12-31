@@ -1,4 +1,4 @@
-import { del, get, mode, patch, post, put } from '../../core/api.js';
+import { del, fileBlob, fileWriter, get, isNative, mode, patch, post, put, saveOrShare } from '../../core/api.js';
 import { icon } from '../../core/icons.js';
 import {
   backLink, confirmDialog, errToast, field, fmtDate, fmtDay, h, loadSettings, modal, mount, saveSettings, segmented, state, switchEl, toast,
@@ -70,7 +70,10 @@ async function libraryTab(root, ctx) {
     if (!alive) return;
     ctx.setPending(d.pending);
     suggest.replaceChildren(...d.suggestions.slice(0, 3).map((s) => suggestion(s, refresh)));
+    const newer = async (add) => { try { await post('api/offline/new-sources', { add }); if (add) toast('Adding them to your downloads'); refresh(); } catch (e) { errToast(e); } };
     top.replaceChildren(...[
+      d.new_sources?.length ? h('div', { class: 'card off-note' }, h('span', { class: 'grow' }, h('strong', {}, `${plural(d.new_sources.length, 'new source')} for your saved books. `), `${d.new_sources.join(', ')}.`),
+        h('button', { class: 'small ghost', onclick: () => newer(false) }, 'Not now'), h('button', { class: 'small primary', onclick: () => newer(true) }, 'Save these too')) : null,
       d.pending ? h('div', { class: 'card off-note' }, h('span', { class: 'grow' }, h('strong', {}, `${plural(d.pending, 'saved page')} ${d.pending === 1 ? 'has' : 'have'} changed online. `), 'Your copies are still in use.'),
         h('button', { class: 'small primary', onclick: () => ctx.go('updates') }, 'Review')) : null,
       d.packs.length ? h('div', { class: 'off-used' }, h('small', {}, `${size(d.bytes)} used${d.limit ? ` of ${size(d.limit)}` : ''}`), d.limit ? bar(d.bytes, d.limit) : null) : null].filter(Boolean));
@@ -126,9 +129,12 @@ async function addTab(root, ctx, query) {
   let part = query.show || 'books';
   const search = h('input', { type: 'search', placeholder: 'Find a book…', 'aria-label': 'Find' });
   const list = h('div');
+  const find = h('div', { class: 'field' }, search);
   const status = (x) => (x.pack ? h('a', { class: 'chip ok', href: `#/offline/pack/${x.pack}` }, icon('check', 13), 'Saved') : null);
   const done = (id) => { if (id) ctx.go('library'); };
   const draw = () => {
+    find.hidden = part === 'files';
+    if (part === 'files') { list.replaceChildren(); filesPart(list).catch((e) => list.replaceChildren(h('div', { class: 'empty' }, e.message))); return; }
     const q = search.value.trim().toLowerCase();
     search.placeholder = part === 'books' ? 'Find a book…' : part === 'topics' ? 'Any word, for example “grace”' : 'Find a translation…';
     if (part === 'books') {
@@ -157,10 +163,34 @@ async function addTab(root, ctx, query) {
     }
   };
   search.addEventListener('input', draw);
-  mount(root, h('div', { class: 'field' }, segmented([['books', 'Books'], ['bibles', 'Whole Bibles'], ['topics', 'Dictionary words']], part, (v) => { part = v; search.value = ''; draw(); })),
-    h('div', { class: 'field' }, search), list);
+  mount(root, h('div', { class: 'field' }, segmented([['books', 'Books'], ['bibles', 'Whole Bibles'], ['topics', 'Words'], ['files', 'Your files']], part, (v) => { part = v; search.value = ''; draw(); })),
+    find, list);
   draw();
   if (query.book) done(await choose('book', query.book));      // from “Save this book offline” in the Bible reader
+}
+
+/** Your own PDFs and documents: read when you add them, and used in studies that touch what they're about. */
+async function filesPart(list) {
+  await loadSettings(true);
+  const input = h('input', { type: 'file', multiple: true, hidden: true, accept: '.pdf,.docx,.txt,.md,.markdown,.html,.htm' });
+  const button = h('button', { class: 'primary', onclick: () => input.click() }, icon('upload', 16), 'Add files');
+  input.addEventListener('change', async () => {
+    if (!input.files.length) return;
+    const fd = new FormData();
+    for (const f of input.files) { fd.append('files', f); fd.append('groups', f.name.replace(/\.[^.]+$/, '')); }
+    button.disabled = true;
+    button.lastChild.textContent = 'Reading them…';
+    try { await post('api/notes/upload', fd); toast(`${plural(input.files.length, 'file')} added`); list.replaceChildren(); await filesPart(list); } catch (e) { errToast(e); button.disabled = false; button.lastChild.textContent = 'Add files'; }
+  });
+  const files = await get('api/files');
+  mount(list, h('p', { class: 'muted' }, `Your own commentaries, sermon notes and handouts (PDF, Word, text). Tolle keeps its own encrypted copy ${here()} and only ever reads that one: your original isn’t touched, and you can move or delete it. When you study a passage or a word, Tolle looks for it in your files and gives those parts to the AI with the other sources.`),
+    h('div', { class: 'row field' }, button, input),
+    h('div', { class: 'field' }, switchEl('Use my files in studies', state.settings['sources.mine'] !== false, (v) => saveSettings({ 'sources.mine': v }))),
+    files.length ? h('div', { class: 'list' }, files.map((f) => h('div', { class: 'list-item' }, h('span', { class: 'kind-ic' }, icon('file', 17)),
+      h('div', { class: 'grow' }, h('div', { class: 't' }, h('a', { href: `#/study/${f.study_id}` }, f.filename)), h('small', {}, f.readable ? `${size(f.size)}, added ${fmtDay(f.created_at)}${f.study ? `, in “${f.study}”` : ''}`
+        : 'No text could be read. If it’s a scan or a photo, open it and choose “Transcribe with AI”.')),
+      h('button', { class: 'small', onclick: async () => { try { await saveOrShare(f.filename, await fileBlob(f.id)); } catch (e) { errToast(e); } } }, icon('download', 15), 'Export'))))
+      : h('div', { class: 'empty' }, 'No files yet.'));
 }
 
 /** "1-3, 5" → [1, 2, 3, 5]; '' → [] (all); null if it can't be read. */
@@ -307,8 +337,69 @@ async function prefsTab(root) {
     field('Earlier texts to keep for each page', number('offline.keep_versions', 1, 100)),
     mode.device() ? h('div', { class: 'field' }, switchEl('Download on Wi-Fi only', s['offline.wifi_only'], (v) => { vals['offline.wifi_only'] = v; })) : null,
     h('button', { class: 'primary', onclick: () => saveSettings(vals) }, 'Save preferences')),
+  mode.device() && isNative ? folderCard(s) : null,
+  mode.device() ? copyCard() : null,
   (s['offline.dismissed'] || []).length ? h('p', { class: 'muted', style: { marginTop: '14px' } }, `Not suggested or saved automatically: ${s['offline.dismissed'].join(', ')}. `,
     h('button', { class: 'small', onclick: async () => { await saveSettings({ 'offline.dismissed': [] }, 'Cleared'); root.replaceChildren(); prefsTab(root); } }, 'Clear this list')) : null);
+}
+
+/** Readable copies in the phone's own files, for when Tolle isn't there. */
+function folderCard(s) {
+  const says = h('small', { class: 'muted', 'aria-live': 'polite' });
+  const F = () => import('./folder.js');
+  const update = async () => {
+    says.textContent = 'Writing your files…';
+    try {
+      const f = await F();
+      const r = await f.sync((n, all) => { says.textContent = `Writing your files: ${n} of ${all}`; });
+      says.textContent = r ? `Up to date. Look in ${f.where()}.` : '';
+    } catch (e) { says.textContent = ''; errToast(new Error(`Tolle couldn’t write to your files (${e.message}).`)); }
+  };
+  const again = h('button', { class: 'small', hidden: !s['offline.folder'], onclick: update }, icon('refresh', 15), 'Update now');
+  const sw = switchEl('Keep a copy I can open without Tolle', !!s['offline.folder'], async (v) => {
+    await saveSettings({ 'offline.folder': v }, v ? 'Turned on' : 'Turned off');
+    again.hidden = !v;
+    if (v) { update(); return; }
+    says.textContent = '';
+    if (await confirmDialog('Delete the copies already in your files too? Nothing in Tolle is deleted.')) { try { await (await F()).clear(); toast('Deleted'); } catch (e) { errToast(e); } }
+  });
+  F().then((f) => { if (s['offline.folder']) says.textContent = `Look in ${f.where()}.`; });
+  return h('div', { class: 'card' }, h('h3', {}, 'Your files'),
+    h('p', {}, `Your notes and everything saved offline as ordinary web pages in this device’s files, kept up to date by Tolle. ${window.Capacitor?.getPlatform?.() === 'ios' ? 'iOS deletes them if you delete Tolle, so copy them elsewhere first.' : 'They stay if Tolle is removed.'} These copies aren’t encrypted: anyone who can open the files on this device can read them.`),
+    h('div', { class: 'field' }, sw), h('div', { class: 'row' }, again, says));
+}
+
+/** The whole library in one file, to move to another phone or build (phone app only; a server's library is in its data). */
+function copyCard() {
+  const pass = h('input', { type: 'password', autocomplete: 'new-password' });
+  const says = h('small', { class: 'muted', 'aria-live': 'polite' });
+  const buttons = h('div', { class: 'row' });
+  const file = h('input', { type: 'file', hidden: true });
+  const busy = async (words, fn) => {
+    buttons.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    const { hold, release } = await import('../../core/background.js');
+    hold('copy', words);
+    try { await fn(await import('./transfer.js'), (n, all) => { says.textContent = `${words}: ${n.toLocaleString()} of ${all.toLocaleString()} pages`; }); } catch (e) { errToast(e); }
+    release('copy');
+    says.textContent = '';
+    buttons.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+  };
+  file.addEventListener('change', () => {
+    const f = file.files[0];
+    if (!f) return;
+    busy('Loading your copy', async (t, progress) => {
+      const r = await t.load(pass.value, f, progress);
+      toast(`${plural(r.added, 'page')} added${r.kept ? `. ${plural(r.kept, 'page')} you already had ${r.kept === 1 ? 'was' : 'were'} left as ${r.kept === 1 ? 'it is' : 'they are'}` : ''}.`);
+    }).then(() => { file.value = ''; });
+  });
+  mount(buttons, h('button', { onclick: () => busy('Saving a copy', async (t, progress) => {
+    const out = await fileWriter(`Tolle-offline-library-${new Date().toISOString().slice(0, 10)}.tollelibrary`);
+    try { await t.save(pass.value, out.write, progress); } catch (e) { await out.cancel(); throw e; }
+    await out.share();
+  }) }, icon('download', 15), 'Save a copy'), h('button', { onclick: () => file.click() }, icon('upload', 15), 'Load a copy'), file);
+  return h('div', { class: 'card' }, h('h3', {}, 'Move your library'),
+    h('p', {}, 'Everything saved offline, with your edits and history, in one encrypted file. Use it to move to another phone, or before reinstalling Tolle. Loading a copy only adds pages: it never replaces one you have.'),
+    field('Password for the copy', pass, 'At least 8 characters. You need the same one to load it.'), buttons, says);
 }
 
 // ================================================================ one download

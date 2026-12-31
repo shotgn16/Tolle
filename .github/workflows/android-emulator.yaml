@@ -51,6 +51,9 @@ jobs:
             adb install mobile/android/app/build/outputs/apk/debug/app-debug.apk
             adb logcat -c
             adb shell am start -n io.github.shotgn16.tolle/.MainActivity
+            node tests/device/background.mjs "$RUNNER_TEMP/shots" || { adb logcat -d | grep -iE 'tolle|AndroidRuntime|Capacitor|ActivityManager' | tail -120; exit 1; }
+            adb shell pm clear io.github.shotgn16.tolle
+            adb shell am start -n io.github.shotgn16.tolle/.MainActivity
             node tests/device/emulator.mjs "$RUNNER_TEMP/shots" || { adb logcat -d | grep -iE 'tolle|llama|ggml|litert|AndroidRuntime|DEBUG|Capacitor' | tail -150; exit 1; }
       - uses: actions/upload-artifact@v7
         if: always()

@@ -1,6 +1,7 @@
 // The offline library on this device (mirrors server/features/offline: catalogue.py, worker.py, __init__.py).
 // Downloads run while the app is open, one page at a time per site with a pause in between, and pick up
 // where they left off the next time you open it.
+import { hold, release, sleep } from '../../core/background.js';
 import { BOOKS, BOOK_BY_NAME, normaliseBook, templateVars } from '../../core/local/bible.js';
 import { request } from '../../core/local/http.js';
 import * as O from '../../core/local/offline.js';
@@ -9,19 +10,18 @@ import { PARSERS } from '../../core/local/parsers.js';
 import * as robots from '../../core/local/robots.js';
 import * as settings from '../../core/local/settings.js';
 import SHARED from '../../core/local/shared.js';
-import { BIBLE_TEXT, cached, chapterRef, HEADERS, pageText, pageUrl, topicVars } from '../../core/local/sources.js';
+import { BIBLE_TEXT, cached, chapterRef, FREE_USE, HEADERS, pageText, pageUrl, topicVars } from '../../core/local/sources.js';
 import { db } from '../../core/local/store.js';
 
 const X = SHARED.offline;
 const VERSES = Object.fromEntries(Object.entries(X.verses).map(([b, v]) => [b, v.split(' ').map(Number)]));
 const err = (status, msg) => Object.assign(new Error(msg), { status });
-const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 export const speed = { factor: 1 };       // the tests set this to 0
 let engine = null;
 
 // ================================================================ what can be downloaded (catalogue.py)
 const host = (url) => new URL(url).hostname;
-const delay = (name) => (name === 'bible-api.com' ? X.api_delay : X.delay);
+const delay = (name) => (name === 'bible-api.com' ? X.api_delay : name === FREE_USE ? X.free_use_delay : X.delay);
 const sources = () => settings.all().sources;
 
 /** Every page of a pack as [source, url, label, chapter], most useful first. */
@@ -112,6 +112,14 @@ function often() {
 
 const defaultSources = (kind) => sources().filter((s) => s.enabled && (s.scope === 'topic') === (kind === 'topic')).map((s) => s.id);
 
+/** Sources you use that were added after this download was set up. */
+function newSources(p) {
+  if (p.kind === 'bible') return [];
+  const known = p.options.known || X.first_known;
+  return sources().filter((s) => s.enabled && !known.includes(s.id) && (s.scope === 'topic') === (p.kind === 'topic')
+    && plan(p.kind, p.key, { ...p.options, sources: [s.id] }).length);
+}
+
 function topics() {
   const mine = [];
   for (const s of db.all('studies').sort((a, b) => b.id - a.id).slice(0, 200)) {
@@ -137,7 +145,7 @@ export async function wake() {
   working = true;
   try {
     do { again = false; while (engine.enabled('offline') && await workOnce()) { /* next pack */ } } while (again);
-  } finally { working = false; }
+  } finally { working = false; release('offline'); }
 }
 
 /** Why downloads are on hold on this phone right now, or ''. */
@@ -159,6 +167,7 @@ async function workOnce() {
   const hold = await onHold();
   if (hold) { for (const p of due) if (p.status !== 'ready' && p.message !== hold) O.setPack(p.id, { message: hold }); return false; }
   const p = { ...due[0] };
+  tell(p, 0);
   try {
     await (p.status === 'ready' ? check(p) : download(p));
   } catch (e) {
@@ -168,11 +177,17 @@ async function workOnce() {
   return true;
 }
 
+/** The words in the phone's "Tolle is working" notification. */
+function tell(p, n) {
+  hold('offline', `${p.status === 'ready' ? 'Checking' : 'Saving'} ${O.title(p)}${n && p.total ? `: ${n.toLocaleString()} of ${p.total.toLocaleString()} pages` : ''}`);
+}
+
 function wait(p, message) {
   O.setPack(p.id, { message, retry_at: O.now() + X.retry, ...(p.status === 'ready' ? {} : { status: 'waiting' }) });
 }
 
 async function siteRules(url, name) {
+  if (X.api_hosts.includes(name)) return { rules: [], delay: 0 };      // published for apps to call, see catalogue.py
   const known = rulesFor[name];
   if (known && O.now() - known[0] < 86400) return known[1];
   let rules;
@@ -190,7 +205,7 @@ async function ask(url, etag = '') {
   let r;
   try { r = await request({ url, timeout: 60000, headers: { ...HEADERS, ...(etag ? { 'If-None-Match': etag } : {}) } }); } catch { return { is: 'unreachable' }; }
   if (r.status === 304) return { is: 'same' };
-  if (r.status === 404 || r.status === 410) return { is: 'nothing' };
+  if (r.status === 404 || r.status === 410 || (r.status === 403 && url.includes(FREE_USE))) return { is: 'nothing' };
   if ([401, 403, 451].includes(r.status)) return { is: 'refused' };
   if (r.status === 429 || r.status === 503) { const s = parseInt(r.headers['retry-after'], 10); return { is: 'busy', wait: Number.isNaN(s) ? 60 : Math.min(300, s) }; }
   if (r.status !== 200) return { is: 'unreachable' };
@@ -272,8 +287,10 @@ async function download(p) {
   const pages = plan(p.kind, p.key, p.options, first);
   O.setPack(p.id, { status: 'downloading', total: pages.length, skipped: 0, message: '', retry_at: null });
   p.status = 'downloading';
+  p.total = pages.length;
   O.link(p.id, pages.map((x) => O.itemByUrl(x[1])?.id).filter(Boolean));
   const todo = pages.filter((x) => !O.itemByUrl(x[1]));
+  let done = pages.length - todo.length;
   const stop = stopper(p);
   let trouble = {};
   if (p.kind === 'bible') {
@@ -300,6 +317,8 @@ async function download(p) {
       doing[p.id] = `${src.name}: ${label}`;
       const good = got.is === 'page' && usable(src.parser, got.text);
       await O.saveNew(p.id, url, src, label, chapter, good ? got.text : null, got.etag || '');
+      done += 1;
+      tell(p, done);
     });
   }
   if (stop.full) { O.setPack(p.id, { status: 'paused', message: 'Your storage limit is reached. Raise it in Preferences, or remove something, then continue.' }); return; }
@@ -307,6 +326,8 @@ async function download(p) {
   const skipped = Object.values(trouble).filter(([why]) => why !== 'unreachable').reduce((n, [, x]) => n + x, 0);
   if (unreachable(trouble)) { O.setPack(p.id, { skipped }); wait(p, explain(trouble)); return; }
   O.setPack(p.id, { status: 'ready', skipped, message: explain(trouble), checked_at: O.now() });
+  copyToFolder();
+  if (document.visibilityState !== 'visible' && settings.get('notify.tasks')) engine.notify(`${O.title(p)} is saved`, 'You can read and study it without a connection.', '#/offline');
 }
 
 async function bibleFile(translation, etag = '') {
@@ -365,8 +386,12 @@ async function checkItem(id) {
   return O.offer(r.id, got.is === 'page' && usable(r.parser, got.text) ? got.text : null, got.etag || '');
 }
 
+/** The readable copy in the phone's own files, if that's turned on. */
+const copyToFolder = () => import('./folder.js').then((f) => f.sync()).catch((e) => console.error('offline folder', e));
+
 /** Start the checks that are due, and keep a book you've been studying often. */
 export function housekeeping() {
+  copyToFolder();
   const general = settings.get('offline.check');
   for (const p of db.all('offline_packs', (x) => x.status === 'ready' && !x.check_started)) {
     const every = X.every[p.check_every || general];
@@ -382,7 +407,7 @@ export function housekeeping() {
     if (c.enabled && c.bytes <= room) { chosen.push(c.id); room -= c.bytes; }
   }
   if (!chosen.length) return;
-  addPack('book', s.book, { chapters: [], sources: chosen, translation }, true);
+  addPack('book', s.book, { chapters: [], sources: chosen, translation, known: sources().map((x) => x.id) }, true);
   engine.notify(`Saving ${s.book} for offline use`, `You've studied it ${s.times} times this month, so Tolle is keeping it. Tap to see or change what's downloaded.`, '#/offline');
 }
 
@@ -448,7 +473,8 @@ export function register(e) {
   engine = e;
   const r = e.route;
   e.summary(() => ({ offline: { pending: O.updates(0).total } }));
-  r('GET', 'offline', () => ({ packs: packsOut(), suggestions: settings.get('offline.auto') !== 'off' ? often() : [], pending: O.updates(0).total,
+  r('GET', 'offline', () => ({ packs: packsOut(),
+    new_sources: [...new Map(db.all('offline_packs').flatMap(newSources).map((s) => [s.id, s.name])).values()], suggestions: settings.get('offline.auto') !== 'off' ? often() : [], pending: O.updates(0).total,
     bytes: O.usedBytes(), limit: (parseFloat(settings.get('offline.max_mb')) || 0) * 1e6 }));
   r('GET', 'offline/browse', () => {
     const used = activity();
@@ -464,10 +490,20 @@ export function register(e) {
     const key = cleanKey(kind, body.key);
     const options = { chapters: kind === 'book' ? chaptersOf(body.chapters) : [],
       sources: kind === 'bible' ? [] : (body.sources?.length ? body.sources : defaultSources(kind)).map(String),
-      translation: body.translation || settings.get('bible.translation') };
+      translation: body.translation || settings.get('bible.translation'), known: sources().map((s) => s.id) };
     if (!plan(kind, key, options).length) throw err(400, 'Nothing to download with those choices. Tick at least one source.');
     if (kind === 'book') dismiss(key, false);
     return { id: addPack(kind, key, options) };
+  });
+  r('POST', 'offline/new-sources', ({ body }) => {
+    for (const p of db.all('offline_packs')) {
+      const add = newSources(p).map((s) => s.id);
+      if (!add.length) continue;
+      const options = { ...p.options, known: sources().map((s) => s.id) };
+      if (body.add === true) addPack(p.kind, p.key, { ...options, sources: [...options.sources, ...add] });
+      else O.setPack(p.id, { options });
+    }
+    return { ok: true };
   });
   r('PATCH', 'offline/packs/:id', ({ params, body }) => {
     const p = O.pack(params.id);

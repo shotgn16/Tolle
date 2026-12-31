@@ -129,6 +129,15 @@ async def notes_upload(
     return {"studies": created, "jobs": job_ids}
 
 
+@router.get("/files")
+def files_list(user: User = Depends(current_user)):
+    """Every uploaded file, and whether its text could be read (a scanned page has none until it is transcribed)."""
+    titles = {r["id"]: dec(r["title_enc"]) for r in db.q("SELECT id, title_enc FROM studies WHERE user_id=?", (user.id,))}
+    return [{"id": f["id"], "filename": f["filename"], "size": f["size"], "study_id": f["study_id"], "study": titles.get(f["study_id"]) or "",
+             "readable": len(f["extracted"].strip()) >= 30 and not f["extracted"].startswith("[Could not read"), "created_at": f["created_at"]}
+            for f in map(store.file_dict, db.q("SELECT * FROM files WHERE user_id=? ORDER BY id DESC", (user.id,)))]
+
+
 @router.get("/files/{fid}")
 def file_download(fid: int, user: User = Depends(current_user)):
     f, data = store.load_file(user.id, fid)
@@ -170,7 +179,7 @@ def prep_analyze(user_id, params, cfg, progress):
     refs = parse_refs(notes, limit=8)
     progress(f"Found {len(refs)} passage reference(s). Gathering sources…")
     results = sources.gather(refs, cfg["sources"], cfg["bible.translation"],
-                             jobs.budget(cfg, params["_provider"]), progress, user_id=user_id)
+                             jobs.budget(cfg, params["_provider"]), progress, user_id=user_id, skip_study=study["id"])
     msgs = [jobs.system_message(cfg), {"role": "user", "content": prompts.notes_analysis(
         title, notes, [r["display"] for r in refs], sources.format_for_prompt(results), jobs.level(params))}]
     return msgs, None, {"sources": jobs.source_meta(results), "refs": [r["display"] for r in refs]}

@@ -7,6 +7,7 @@ the saved copy first and say so. When a site's text differs from the saved one, 
     catalogue.py       what can be downloaded, how big it is, what you study often
     worker.py          downloads and checks, in the background
 """
+import json
 import time
 
 from fastapi import APIRouter, Body, Depends, HTTPException
@@ -43,8 +44,10 @@ def overview(user: User = Depends(current_user)):
     counts = _counts(user.id)
     packs = [_pack_out(offline.pack_row(r), counts) for r in
              db.q("SELECT * FROM offline_packs WHERE user_id=? ORDER BY created_at DESC, id DESC", (user.id,))]
+    new = {s["id"]: s["name"] for r in db.q("SELECT * FROM offline_packs WHERE user_id=?", (user.id,))
+           for s in catalogue.new_sources(user.id, offline.pack_row(r))}
     ask = settings.get(user.id, "offline.auto") != "off"
-    return {"packs": packs, "suggestions": catalogue.often(user.id) if ask else [], "pending": offline.updates(user.id, 0)["total"],
+    return {"packs": packs, "new_sources": list(new.values()), "suggestions": catalogue.often(user.id) if ask else [], "pending": offline.updates(user.id, 0)["total"],
             "bytes": offline.used_bytes(user.id), "limit": float(settings.get(user.id, "offline.max_mb") or 0) * 1e6}
 
 
@@ -92,13 +95,30 @@ def pack_add(body: dict = Body(...), user: User = Depends(current_user)):
     key = _key(kind, body.get("key"))
     options = {"chapters": _chapters(body.get("chapters")) if kind == "book" else [],
                "sources": [str(s) for s in body.get("sources") or catalogue.default_sources(user.id, kind)] if kind != "bible" else [],
-               "translation": body.get("translation") or settings.get(user.id, "bible.translation")}
+               "translation": body.get("translation") or settings.get(user.id, "bible.translation"), "known": catalogue.source_ids(user.id)}
     if not catalogue.plan(user.id, kind, key, options):
         raise HTTPException(400, "Nothing to download with those choices. Tick at least one source.")
     if kind == "book":
         no = [b for b in settings.get(user.id, "offline.dismissed") or [] if b != key]
         settings.set_many(user.id, {"offline.dismissed": no})
     return {"id": worker.add_pack(user.id, kind, key, options)}
+
+
+@router.post("/new-sources")
+def add_new_sources(body: dict = Body(...), user: User = Depends(current_user)):
+    """Add sources that came later to every download, or (add: false) leave them out and stop mentioning them."""
+    for r in db.q("SELECT * FROM offline_packs WHERE user_id=?", (user.id,)):
+        p = offline.pack_row(r)
+        new = catalogue.new_sources(user.id, p)
+        if not new:
+            continue
+        options = {**p["options"], "known": catalogue.source_ids(user.id)}
+        if body.get("add") is True:
+            options["sources"] = [*options["sources"], *(s["id"] for s in new)]
+            worker.add_pack(user.id, p["kind"], p["key"], options)
+        else:
+            offline.set_pack(p["id"], options=json.dumps(options))
+    return {"ok": True}
 
 
 @router.patch("/packs/{pid}")

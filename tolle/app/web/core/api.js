@@ -1,5 +1,6 @@
 // API client. Works behind Home Assistant Ingress (relative URLs), on a plain
 // port, and inside the Capacitor mobile app (absolute server URL).
+import { sleep } from './background.js';
 import { runOnDevice } from './ondevice.js';
 
 export const isNative = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())
@@ -119,7 +120,6 @@ export const put = (p, b) => api('PUT', p, b);
 export const patch = (p, b) => api('PATCH', p, b);
 export const del = (p) => api('DELETE', p);
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const pollEvery = () => (mode.device() ? 400 : 1500);
 
 // Start an AI job and wait for it. Handles on-device jobs transparently.
@@ -176,16 +176,29 @@ export async function saveOrShare(filename, blob, { open = false } = {}) {
   setTimeout(() => URL.revokeObjectURL(href), 60000);
 }
 
-// Download an encrypted upload with the auth header (never put tokens in URLs).
-export async function openFile(fid, filename) {
-  let blob;
-  if (mode.device()) blob = await get(`api/files/${fid}`);
-  else {
-    const res = await fetch(url(`api/files/${fid}`), {
-      headers: { Authorization: `Bearer ${token.get()}`, 'X-Device-Id': deviceId() },
-    });
-    if (!res.ok) throw new ApiError(res.status, 'Could not open file.');
-    blob = await res.blob();
+/** A file written a piece at a time, for ones too big to hold in memory: { write(text), share(), cancel() }. */
+export async function fileWriter(filename) {
+  const P = window.Capacitor?.Plugins;
+  if (isNative && P?.Filesystem && P?.Share) {
+    const at = { path: filename, directory: 'CACHE' };
+    await P.Filesystem.writeFile({ ...at, data: '', encoding: 'utf8' });
+    return {
+      write: (data) => P.Filesystem.appendFile({ ...at, data, encoding: 'utf8' }),
+      share: async () => { const { uri } = await P.Filesystem.getUri(at); await P.Share.share({ title: filename, files: [uri] }); },
+      cancel: () => P.Filesystem.deleteFile(at).catch(() => {}),
+    };
   }
-  await saveOrShare(filename, blob, { open: true });
+  const parts = [];
+  return { write: async (data) => { parts.push(new Blob([data])); }, share: () => saveOrShare(filename, new Blob(parts, { type: 'application/octet-stream' })), cancel: async () => {} };
+}
+
+// Download an encrypted upload with the auth header (never put tokens in URLs).
+export async function fileBlob(fid) {
+  if (mode.device()) return get(`api/files/${fid}`);
+  const res = await fetch(url(`api/files/${fid}`), { headers: { Authorization: `Bearer ${token.get()}`, 'X-Device-Id': deviceId() } });
+  if (!res.ok) throw new ApiError(res.status, 'Could not open file.');
+  return res.blob();
+}
+export async function openFile(fid, filename) {
+  await saveOrShare(filename, await fileBlob(fid), { open: true });
 }

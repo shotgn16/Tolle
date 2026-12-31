@@ -4,9 +4,10 @@
 // it runs on its own – even if you leave the screen or put the app in the background. This screen
 // lists them, and the watcher below keeps a count in the menu and tells you when one finishes.
 import { del, get, post, waitJob, watching } from '../api.js';
+import { hold, notify, release, sleep } from '../background.js';
 import { icon } from '../icons.js';
 import { activeFeatures } from '../registry.js';
-import { errToast, h, mount } from '../ui.js';
+import { errToast, h, mount, state } from '../ui.js';
 
 const ACTIVE = new Set(['queued', 'running', 'client']);
 const STATUS = {
@@ -95,16 +96,23 @@ function row(t, refresh) {
 
 // ---------------------------------------------------------------- watcher (count + "finished" message)
 let watchTimer = null;
+let turn = 0;
 let known = null;   // id -> status from the last look
 
 async function tick() {
   clearTimeout(watchTimer);
+  turn += 1;
+  const mine = turn;
   let active = 0;
   try {
     const tasks = await get('api/ai/jobs');
     const prev = known;
     known = new Map(tasks.map((t) => [t.id, t.status]));
     active = tasks.filter((t) => ACTIVE.has(t.status)).length;
+    // Keep the phone app running until they're done (a task waiting for "Continue on this device" isn't running).
+    const busy = tasks.filter((t) => ACTIVE.has(t.status) && (t.status !== 'client' || watching.has(t.id)));
+    if (busy.length) hold('tasks', busy.length > 1 ? `Working on ${busy.length} AI tasks` : `${taskName(busy[0].kind)}${busy[0].subject ? `: ${busy[0].subject}` : ''}`);
+    else release('tasks');
     if (prev) {
       for (const t of tasks) {
         const was = prev.get(t.id);
@@ -114,7 +122,9 @@ async function tick() {
     }
   } catch { /* offline: try again later */ }
   setBadge(active);
+  if (mine !== turn) return;
   clearTimeout(watchTimer);
+  if (active && document.visibilityState !== 'visible') { sleep(4000).then(() => { if (mine === turn) tick(); }); return; }
   watchTimer = setTimeout(tick, document.visibilityState === 'visible' ? (active ? 3000 : 20000) : 30000);
 }
 
@@ -131,6 +141,8 @@ export function startWatcher() {
 }
 
 export function stopWatcher() {
+  turn += 1;
+  release('tasks');
   clearTimeout(watchTimer);
   document.removeEventListener('visibilitychange', onVisible);
   window.removeEventListener('tolle:job-started', onStarted);
@@ -146,13 +158,19 @@ function setBadge(n) {
 }
 
 function announce(t) {
+  const away = document.visibilityState !== 'visible';
   // The screen that started it shows the result itself; only speak up when you're elsewhere.
-  if (watching.has(t.id) || location.hash.startsWith('#/tasks')) return;
+  if (!away && (watching.has(t.id) || location.hash.startsWith('#/tasks'))) return;
   const name = taskName(t.kind);
   const text = t.status === 'done' ? `${name} is ready${t.subject ? `: ${t.subject}` : ''}`
     : t.status === 'client' ? `${name} needs this device to finish`
       : `${name} didn’t finish`;
   const href = t.status === 'done' && t.link ? t.link : '#/tasks';
+  if (away && state.settings?.['notify.tasks'] !== false) {
+    notify({ id: 800000 + t.id, title: t.status === 'done' ? `${name} is ready` : t.status === 'client' ? `${name} needs this device` : `${name} didn’t finish`,
+      body: t.subject || (t.status === 'error' ? t.error || '' : 'Tap to open it in Tolle.'), action: href });
+    return;
+  }
   const el = h('div', { class: `toast ${t.status === 'error' ? 'error' : 'task-toast'}` },
     h('span', {}, text),
     h('a', { href, class: 'toast-action', onclick: () => el.remove() }, t.status === 'done' && t.link ? 'Open' : 'View'));

@@ -109,6 +109,8 @@ export function register(engine) {
     return { studies: created, jobs: jobIds };
   });
 
+  r('GET', 'files', () => db.all('files').sort((a, b) => b.id - a.id).map((f) => ({ id: f.id, filename: f.filename, size: f.size, study_id: f.study_id,
+    study: db.get('studies', f.study_id)?.title || '', readable: (f.extracted || '').trim().length >= 30 && !f.extracted.startsWith('[Could not read'), created_at: f.created_at })));
   r('GET', 'files/:id', async ({ params }) => {
     const [f, bytes] = await S.loadFile(params.id);
     return new Blob([bytes], { type: f.mime || 'application/octet-stream' });
@@ -132,7 +134,7 @@ export function register(engine) {
         notes = notes.slice(0, 40000);
         const refs = parseRefs(notes, 8);
         progress(`Found ${refs.length} passage reference(s). Gathering sources…`);
-        const results = await gather(refs, cfg.sources, cfg['bible.translation'], J.budget(cfg, params._provider), progress);
+        const results = await gather(refs, cfg.sources, cfg['bible.translation'], J.budget(cfg, params._provider), progress, null, { skipStudy: study.id });
         return {
           messages: [J.systemMessage(cfg), { role: 'user', content: notesAnalysis(study.title || 'Study notes', notes, refs.map((x) => x.display), formatForPrompt(results), J.level(params)) }],
           meta: { sources: sourceMeta(results), refs: refs.map((x) => x.display) },

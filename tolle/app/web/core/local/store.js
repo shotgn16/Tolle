@@ -52,6 +52,7 @@ const idb = {
   },
   read(name) { return this.op('readonly', (s) => s.get(name)).then((v) => (v ? new Uint8Array(v) : null)); },
   write(name, bytes) { return this.op('readwrite', (s) => s.put(bytes, name)); },
+  replace(name, bytes) { return this.write(name, bytes); },       // IndexedDB does this by itself
   remove(name) { return this.op('readwrite', (s) => s.delete(name)); },
 };
 
@@ -66,6 +67,12 @@ const nativeFiles = {
   },
   async write(name, bytes) {
     await FS().writeFile({ path: this.path(name), directory: this.dir, data: toB64(bytes), recursive: true });
+  },
+  /** Write beside the old file, then swap: closing the app half-way can't damage what was there. */
+  async replace(name, bytes) {
+    await this.write(`${name}.new`, bytes);
+    const swap = () => FS().rename({ from: this.path(`${name}.new`), to: this.path(name), directory: this.dir, toDirectory: this.dir });
+    try { await swap(); } catch { await this.remove(name); await swap(); }       // in case the old file has to go first
   },
   async remove(name) {
     try { await FS().deleteFile({ path: this.path(name), directory: this.dir }); } catch { /* already gone */ }
@@ -122,7 +129,9 @@ export async function init(names) {
   }
   await loadKey();
   await Promise.all(names.map(async (name) => {
-    const bytes = await backend().read(`${name}.json`);
+    let bytes = await backend().read(`${name}.json`);
+    // Closed between the two steps of replace(): the new copy is complete, the old one is gone.
+    if (!bytes && NATIVE()) bytes = await backend().read(`${name}.json.new`);
     let data = { next: 1, rows: [] };
     if (bytes) {
       try { data = JSON.parse(DEC.decode(await open(bytes))); } catch (e) {
@@ -149,16 +158,22 @@ function changed(name) {
   timer = setTimeout(() => flush(false), 300);
 }
 
-export async function flush(lazyToo = true) {
+let last = Promise.resolve();
+/** Save what has changed. One save at a time, so two can't write the same file at once. */
+export function flush(lazyToo = true) {
   clearTimeout(timer);
   if (lazyToo) { clearTimeout(lazyTimer); lazyTimer = null; }
-  const names = [...dirty].filter((n) => lazyToo || !LAZY.has(n));
-  names.forEach((n) => dirty.delete(n));
-  await Promise.all(names.map(async (name) => {
-    const c = col(name);
-    const json = JSON.stringify({ next: c.next, rows: [...c.rows.values()] });
-    await backend().write(`${name}.json`, await seal(ENC.encode(json)));
-  }));
+  const run = async () => {
+    const names = [...dirty].filter((n) => lazyToo || !LAZY.has(n));
+    names.forEach((n) => dirty.delete(n));
+    await Promise.all(names.map(async (name) => {
+      const c = col(name);
+      const json = JSON.stringify({ next: c.next, rows: [...c.rows.values()] });
+      try { await backend().replace(`${name}.json`, await seal(ENC.encode(json))); } catch (e) { dirty.add(name); throw e; }
+    }));
+  };
+  last = last.catch(() => {}).then(run);
+  return last;
 }
 
 export const db = {
@@ -223,7 +238,7 @@ export const isNativeStorage = NATIVE;
 // ---------------------------------------------------------------- backup (see engine: device/export, device/import)
 // The offline library isn't put in backups: it can be large, and can be downloaded again. The list of what
 // you keep is, so after a restore on a new phone the same downloads start by themselves.
-const NOT_IN_BACKUP = new Set(['offline_items', 'offline_versions', 'offline_log', 'source_cache']);
+const NOT_IN_BACKUP = new Set(['offline_items', 'offline_versions', 'offline_log', 'source_cache', 'folder']);
 
 /** Everything on this device as plain data: { collections: {name: {next, rows}}, blobs: {name: base64} }. */
 export async function exportAll() {

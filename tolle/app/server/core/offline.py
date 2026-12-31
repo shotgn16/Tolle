@@ -32,6 +32,7 @@ DEFAULTS = {
     "offline.max_mb": 500,           # downloads stop here
     "offline.check": "quarterly",    # never | monthly | quarterly – look for changes online (you decide on each)
     "offline.wifi_only": True,       # phone app: download on Wi-Fi only
+    "offline.folder": False,         # phone app: keep a readable copy in the phone's own files
     "offline.keep_versions": 10,     # earlier texts kept for each page
     "offline.dismissed": [],         # books you said no to
 }

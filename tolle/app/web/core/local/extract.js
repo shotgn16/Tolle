@@ -20,7 +20,7 @@ async function pdfText(bytes) {
   const lib = await pdfLib();
   const doc = await lib.getDocument({ data: bytes.slice() }).promise;
   const pages = [];
-  for (let i = 1; i <= Math.min(doc.numPages, 200); i += 1) {
+  for (let i = 1; i <= Math.min(doc.numPages, 1500); i += 1) {
     const content = await (await doc.getPage(i)).getTextContent();
     let line = '';
     const lines = [];

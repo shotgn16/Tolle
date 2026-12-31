@@ -70,10 +70,12 @@ def build() -> dict:
         "insight_modes": insights.INSIGHT_MODES,
         "chat_starters": chat.STARTERS,
         "ask_depths": ask.DEPTHS,
+        "moved_sources": settings.MOVED,
         "offline": {
             "bibles": open_bibles.FILES, "bibles_url": open_bibles.BASE, "usfx": open_bibles._USFX, "osis": open_bibles._OSIS,
             "verses": {b: " ".join(map(str, v)) for b, v in VERSES.items()}, "topics": list(catalogue.TOPICS), "page_kb": catalogue.PAGE_KB,
-            "days": catalogue.DAYS, "delay": catalogue.DELAY, "api_delay": catalogue.API_DELAY, "bible_kb": catalogue.BIBLE_KB,
+            "days": catalogue.DAYS, "delay": catalogue.DELAY, "api_delay": catalogue.API_DELAY, "api_hosts": sorted(catalogue.API_HOSTS), "free_use_delay": catalogue.FREE_USE_DELAY,
+            "first_known": catalogue.FIRST_KNOWN, "bible_kb": catalogue.BIBLE_KB,
             "retry": worker.RETRY, "give_up": worker.GIVE_UP, "every": worker.EVERY,
         },
     }

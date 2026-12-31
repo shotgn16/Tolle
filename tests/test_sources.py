@@ -47,7 +47,7 @@ def test_all_built_in_sources_make_urls():
     assert urls["biblehub"] == "https://biblehub.com/commentaries/songs/2-4.htm"
     assert urls["catena"] == "https://catenabible.com/sg/2/4"
     assert urls["studylight"] == "https://www.studylight.org/commentary/song-of-solomon/2-4.html"
-    assert urls["easton"] == "https://www.studylight.org/dictionaries/eng/ebd/l/love.html"
+    assert urls["easton"] == "https://www.biblestudytools.com/dictionaries/eastons-bible-dictionary/love.html"
     assert sources.plan(parse_refs("1 Corinthians 13:4"), [settings.DEFAULT_SOURCES[2]], "web")[0][1] == \
         "https://biblehub.com/commentaries/1_corinthians/13-4.htm"
     assert sources.topic_vars("work and rest") is None    # dictionaries only for a word or two

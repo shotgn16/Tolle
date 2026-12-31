@@ -32,7 +32,7 @@ export function adaptMessages(cfg, messages) {
   if (!m) return messages;
   // The long guidance on using the sources becomes one line: small models do better with less to follow.
   const task = last.slice(0, m.index).replace(text('sources.use'), '').trimEnd();
-  const src = m[1].trim();
+  const src = m[1].replace(/^URL: .*\n?/gm, '').trim();     // small models garble addresses; Tolle adds the links
   const content = (src ? `<SOURCES>\n${src}\n</SOURCES>\n\n${COMPACT_SOURCES}\n\n` : '') + `${task}\n\n${COMPACT_FOCUS}`;
   return [...messages.slice(0, -1), { ...messages[messages.length - 1], content }];
 }

@@ -11,9 +11,15 @@ from ...core.verse_counts import VERSES
 
 DAYS = 30                       # "often" looks back this far
 # Rough size of one saved page in KB, until you have a few pages from that source and Tolle can measure.
-PAGE_KB = {"studylight": 45, "biblehub": 25, "catena": 3, "interlinear": 3, "passage": 3, "chapter": 15, "book": 3, "topic": 2, "verse": 8}
+PAGE_KB = {"studylight": 45, "biblehub": 25, "catena": 3, "interlinear": 3, "passage": 3, "chapter": 15, "book": 3, "topic": 2, "verse": 8, "verses": 14, "verses_exact": 5}
 # Seconds between two pages from the same site. bible-api.com allows 15 requests every 30 seconds.
 DELAY, API_DELAY = 1.5, 2.2
+# These are published for apps to call. The Free Use Bible API's terms welcome large downloads; its robots.txt is
+# there to keep search engines out of millions of JSON files. So the pages of an API aren't checked against robots.txt.
+API_HOSTS = {"bible-api.com", "bible.helloao.org"}
+FREE_USE_DELAY = 0.4
+# The sources Tolle came with when the offline library was new, for downloads that didn't note which they knew.
+FIRST_KNOWN = ["bible_text", "studylight", "biblehub", "catena", "interlinear", "bst_mhc", "enduring_word", "bibleproject", "easton"]
 BIBLE_KB = 2600                 # a whole translation, saved
 # Words people often look up, offered next to the ones you've used yourself.
 TOPICS = ("Atonement Baptism Covenant Faith Forgiveness Grace Holiness Hope Joy Justification Love Mercy Parable Peace "
@@ -25,7 +31,7 @@ def host(url: str) -> str:
 
 
 def delay(name: str) -> float:
-    return API_DELAY if name == "bible-api.com" else DELAY
+    return API_DELAY if name == "bible-api.com" else FREE_USE_DELAY if name == "bible.helloao.org" else DELAY
 
 
 # ---------------------------------------------------------------- what a pack contains
@@ -134,6 +140,20 @@ def often(user_id: int) -> list[dict]:
 
 def default_sources(user_id: int, kind: str) -> list[str]:
     return [s["id"] for s in settings.get_all(user_id)["sources"] if s.get("enabled") and (s.get("scope") == "topic") == (kind == "topic")]
+
+
+def source_ids(user_id: int) -> list[str]:
+    return [s["id"] for s in settings.get_all(user_id)["sources"]]
+
+
+def new_sources(user_id: int, pack: dict) -> list[dict]:
+    """Sources you use that were added after this download was set up."""
+    if pack["kind"] == "bible":
+        return []
+    known = set(pack["options"].get("known") or FIRST_KNOWN)
+    return [s for s in settings.get_all(user_id)["sources"] if s.get("enabled") and s["id"] not in known
+            and (s.get("scope") == "topic") == (pack["kind"] == "topic")
+            and plan(user_id, pack["kind"], pack["key"], {**pack["options"], "sources": [s["id"]]})]
 
 
 def topics(user_id: int) -> list[str]:

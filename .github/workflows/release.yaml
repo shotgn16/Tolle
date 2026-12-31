@@ -56,6 +56,7 @@ jobs:
         run: |
           python3 scripts/export-shared.py --check
           python3 tests/device/expected.py > "$RUNNER_TEMP/expected.json"
+          node tests/device/tidy.mjs
           cd tests/device && npm install --no-save --no-package-lock playwright@1.63.0 && npx playwright install --with-deps chromium
           node device-mode.mjs "$RUNNER_TEMP/expected.json" "$RUNNER_TEMP/shots"
           node offline.mjs "$RUNNER_TEMP/expected.json" "$RUNNER_TEMP/shots/offline"

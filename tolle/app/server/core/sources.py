@@ -17,8 +17,8 @@ from concurrent.futures import ThreadPoolExecutor
 import httpx
 from bs4 import BeautifulSoup
 
-from . import db, offline, open_bibles, source_parsers
-from .bible import BOOK_BY_NAME, parse_refs, template_vars
+from . import db, my_files, offline, open_bibles, source_parsers
+from .bible import BOOK_BY_NAME, BOOK_CODES, BOOKS, parse_refs, template_vars
 from .crypto import dec, enc
 
 CACHE_TTL = 30 * 86400
@@ -45,6 +45,55 @@ def _extract_bible_api(raw: str) -> str:
     return data.get("text", "")
 
 
+FREE_USE = "bible.helloao.org"
+_NAME_OF = {code: name for name, code in BOOK_CODES.items()}
+
+
+def _plain(content) -> str:
+    """A verse's content: strings, formatted text, line breaks and footnote marks."""
+    parts = []
+    for x in content if isinstance(content, list) else [content]:
+        if isinstance(x, str):
+            parts.append(x)
+        elif isinstance(x, dict):
+            parts.append("\n" if x.get("lineBreak") else str(x.get("text") or ""))
+    lines = [" ".join(ln.split()) for ln in " ".join(parts).split("\n")]
+    return "\n".join(ln for ln in lines if ln)
+
+
+def _extract_free_use(raw: str) -> str:
+    """A chapter from the Free Use Bible API: a commentary, cross references, original words, or people and places."""
+    chapter = json.loads(raw).get("chapter") or {}
+    out = []
+    intro = _plain(chapter.get("introduction") or "")
+    if intro:
+        out.append(f"[0] {intro}")
+    for v in chapter.get("content") or []:
+        if v.get("references"):
+            refs = []
+            for r in v["references"][:12]:
+                end = f"-{r['endVerse']}" if r.get("endVerse") else ""
+                refs.append(f"{_NAME_OF.get(r['book'], r['book'])} {r['chapter']}:{r['verse']}{end}")
+            out.append(f"[{v['verse']}] {'; '.join(refs)}")
+        elif v.get("words"):
+            words = []
+            for w in v["words"]:
+                notes = ", ".join(x for x in (w.get("transliteration"), w.get("strongs")) if x)
+                grammar = w.get("parsingFull") or w.get("parsing")
+                words.append(f"{w.get('text', '')} ({notes}) – {w.get('gloss') or '–'}" + (f" [{grammar}]" if grammar else ""))
+            out.append(f"[{v['verse']}] " + "\n".join(words))
+        elif v.get("type") == "verse":
+            text = _plain(v.get("content"))
+            if text:
+                out.append(f"[{v['number']}] {text}")
+    for key, title in (("people", "People"), ("places", "Places"), ("events", "Events")):
+        found = [f"{x['name']} (verse{'s' if len(x['verses']) > 1 else ''} {', '.join(map(str, x['verses'][:8]))})"
+                 for x in chapter.get(key) or [] if x.get("verses")]
+        if found:
+            out.append(f"{title}: {'; '.join(found)}")
+    return "\n".join(out)
+
+
 def _settled(text: str) -> bool:
     """The site answered that it doesn't have the page (as opposed to: couldn't be reached, or was busy)."""
     return not re.match(r"HTTP (5\d\d|429|408)$|\w*(Error|Timeout|Exception|Redirects): ", text)
@@ -55,6 +104,9 @@ def read_page(resp, url: str) -> tuple[bool, str]:
     if resp.status_code != 200:
         return False, f"HTTP {resp.status_code}"
     ctype = resp.headers.get("content-type", "")
+    if FREE_USE in url:
+        text = _extract_free_use(resp.text)
+        return len(text) > 40, text
     text = _extract_bible_api(resp.text) if "bible-api.com" in url or "json" in ctype else _extract_html(resp.text)
     return len(text) > 40, text
 
@@ -129,6 +181,8 @@ def chapter_ref(book: str, chapter_no: int) -> dict:
 
 def page_url(src: dict, tv: dict, ref: dict | None = None) -> str | None:
     """A source's address for a reference (or topic); None if the template doesn't fit it."""
+    if ref and src.get("only") == "ot" and BOOKS.index(BOOK_BY_NAME[ref["book"]]) >= 39:
+        return None                  # this work covers the Old Testament only
     try:
         url = src["url"].format(**tv)
     except (KeyError, IndexError, ValueError):
@@ -194,14 +248,36 @@ def plan(refs: list[dict], sources: list[dict], translation: str, topics: list[s
     return urls
 
 
+MIN_ROOM = 1200          # less of a page than this isn't worth sending
+_PICK_ORDER = ["text", "mine", "commentaries", "language", "crossrefs", "commentary", "historical", "pastoral", "dictionary", "context", "overview"]
+
+
+def _most_varied(good: list[dict], room: int) -> list[dict]:
+    """When there isn't room for every page (small models), take turns between the kinds of source, heaviest first."""
+    if len(good) <= room:
+        return good
+    kinds: dict[str, list[dict]] = {}
+    for r in good:
+        kinds.setdefault(r["kind"], []).append(r)
+    turns = [sorted(kinds[k], key=lambda r: -r["weight"]) for k in sorted(kinds, key=lambda k: _PICK_ORDER.index(k) if k in _PICK_ORDER else 99)]
+    chosen: list[dict] = []
+    for n in range(len(good)):
+        chosen += [t[n] for t in turns if n < len(t)]
+    ids = {id(r) for r in chosen[:room]}
+    return [r for r in good if id(r) in ids]
+
+
 def share(results: list[dict], budget: int) -> None:
     """Share the character budget between the pages, by each source's weight (in place)."""
-    good = [r for r in results if r["ok"]]
+    good = _most_varied([r for r in results if r["ok"]], max(3, budget // MIN_ROOM))
+    for r in results:
+        if r["ok"] and not any(r is g for g in good):
+            r.update(text="", sections=[], used=False)       # read, but there was no room for it
     if not good:
         return
     total = sum(r["weight"] for r in good)
     for r in good:
-        room = max(1200, int(budget * r["weight"] / total))
+        room = max(MIN_ROOM, int(budget * r["weight"] / total))
         if r.get("sections"):
             r["sections"] = source_parsers.pick(r["sections"], room)
             r["text"] = ""
@@ -210,14 +286,16 @@ def share(results: list[dict], budget: int) -> None:
 
 
 def gather(refs: list[dict], sources: list[dict], translation: str, budget: int,
-           progress=lambda msg: None, topics: list[str] | None = None, user_id: int | None = None) -> list[dict]:
-    """Read every enabled source for the references (and topic words), and fit them to the budget.
+           progress=lambda msg: None, topics: list[str] | None = None, user_id: int | None = None,
+           skip_study: int | None = None) -> list[dict]:
+    """Read every enabled source for the references (and topic words), add your own files, and fit them to the budget.
 
     Returns [{name, kind, ref, url, ok, text, sections, origin, saved_at}]. Pages that hold many works (StudyLight,
     Bible Hub, Catena Bible) are split into those works so each is represented, see source_parsers.
     """
     urls = plan(refs, sources, translation, topics)
-    if not urls:
+    mine = my_files.gather(user_id, refs, topics, skip_study) if user_id else []
+    if not urls and not mine:
         return []
     progress(f"Reading {len(urls)} study pages…")
     done = [0]
@@ -235,12 +313,15 @@ def gather(refs: list[dict], sources: list[dict], translation: str, budget: int,
             sections = parser(text)
             if not sections and src.get("parser") in ("catena", "interlinear"):
                 ok = False          # the page didn't have what we came for
+        elif ok and src.get("parser") in source_parsers.BY_VERSE:
+            text = source_parsers.only_verses(text, next(iter(parse_refs(label, limit=1)), None), src["parser"] == "verses_exact")
+            ok = bool(text)
         return {"name": src["name"], "kind": src.get("kind", ""), "ref": label, "url": url, "ok": ok,
                 "text": text if ok else "", "sections": sections, "origin": got["origin"] if ok else "none",
-                "saved_at": got["at"] if ok else None, "weight": float(src.get("weight") or 1)}
+                "saved_at": got["at"] if ok else None, "used": ok, "weight": float(src.get("weight") or 1)}
 
     with ThreadPoolExecutor(max_workers=6) as pool:
-        results = list(pool.map(read_one, urls))
+        results = mine + list(pool.map(read_one, urls))
     share(results, budget)
     saved = sum(r["origin"] == "offline" for r in results)
     if saved:
@@ -262,14 +343,14 @@ def preview(r: dict) -> str:
     return r["text"][:500]
 
 
-_KIND_ORDER = ["text", "commentaries", "commentary", "historical", "language", "pastoral", "dictionary", "overview", "other"]
+_KIND_ORDER = ["text", "mine", "commentaries", "commentary", "historical", "language", "crossrefs", "pastoral", "dictionary", "context", "overview", "other"]
 
 
 def format_for_prompt(results: list[dict]) -> str:
     good = sorted((r for r in results if r["ok"]), key=lambda r: _KIND_ORDER.index(r["kind"]) if r["kind"] in _KIND_ORDER else 99)
     blocks = []
     for r in good:
-        head = f"### SOURCE: {r['name']} — {r['ref']}\nURL: {r['url']}"
+        head = f"### SOURCE: {r['name']} — {r['ref']}\n" + ("The user's own file" if r["url"].startswith("#") else f"URL: {r['url']}")
         if r.get("sections"):
             parts = "\n\n".join(f"#### {s['label']} · {s['group']}\n{s['text']}" for s in r["sections"])
             blocks.append(f"{head}\n{parts}")

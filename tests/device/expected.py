@@ -29,7 +29,7 @@ REF_TEXTS = ["John 3:16-18; Rom 8", "1 Cor 13:4-7 and Ps 23", "Gen 1-2, Rev 21:1
 BUILDER = {"audience": "youth", "size": "8", "duration": "45", "sessions": 2, "passages": "Luke 15",
            "theme": "grace", "notes": "new believers", "format": "", "level": "study"}
 
-from server.core import settings as core_settings, source_parsers, sources as core_sources  # noqa: E402
+from server.core import my_files, settings as core_settings, source_parsers, sources as core_sources  # noqa: E402
 
 PAGES = json.loads((Path(__file__).resolve().parents[1] / "fixtures" / "source_pages.json").read_text())
 parsed = {k: source_parsers.PARSERS[k.split("_")[0]](v) for k, v in PAGES.items()}
@@ -43,7 +43,12 @@ core_db.init()
 OFF = json.loads((Path(__file__).resolve().parents[1] / "fixtures" / "offline.json").read_text())
 OFF_PLANS = [("book", "Jude", {"sources": ["bible_text", "studylight", "bst_mhc", "bibleproject"]}, []),
              ("book", "Ruth", {"sources": ["bible_text", "catena", "enduring_word"], "chapters": [2, 4], "translation": "kjv"}, [4]),
-             ("topic", "grace", {"sources": ["easton"]}, []), ("bible", "web", {}, [])]
+             ("book", "Jude", {"sources": ["fub_clarke", "fub_kd", "fub_xref", "fub_words"]}, []), ("topic", "grace", {"sources": ["easton"]}, []), ("bible", "web", {}, [])]
+
+_FILL = "Some words about other things, to fill the page with ordinary text that mentions nothing. " * 9
+MINE = [("\n".join([_FILL, "On John 3:16 – God’s love is for the world.", _FILL, "Compare Romans 8:1-4 and 1 John 4.", _FILL, "John 3:1-8 is about new birth.", _FILL]), ref, topics)
+        for ref, topics in (("John 3:16-17", None), ("Romans 8", None), ("Genesis 1", ["birth"]), ("Genesis 1", None))]
+FREE_USE = json.loads((Path(__file__).resolve().parents[1] / "fixtures" / "free_use.json").read_text())
 
 out = {
     "offline": {
@@ -66,6 +71,9 @@ out = {
     "refs": {t: parse_refs(t) for t in REF_TEXTS},
     "template": template_vars(parse_refs("1 John 4:7-12")[0], "kjv"),
     "builder_params": BUILDER,
+    "mine": [[text, refs, topics, list(my_files.find(text, parse_refs(refs), topics))] for text, refs, topics in MINE],
+    "free_use": [[raw, ref, exact, text, source_parsers.only_verses(text, next(iter(parse_refs(ref)), None), exact)]
+                 for raw, ref, exact in FREE_USE for text in [core_sources._extract_free_use(json.dumps(raw))]],
     "pages": PAGES,
     "parsed": parsed,
     "picked": source_parsers.pick(mixed, 3000),

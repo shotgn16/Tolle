@@ -292,6 +292,17 @@ def sources_test(body: dict = Body(...), user: User = Depends(current_user)):
     return [{"url": r["url"], "ok": r["ok"], "preview": sources.preview(r)} for r in res]
 
 
+@router.get("/sources/page")
+def sources_page(url: str, user: User = Depends(current_user)):
+    """A page of the Free Use Bible API as readable text (it has no web pages of its own)."""
+    if not url.startswith(f"https://{sources.FREE_USE}/api/"):
+        raise HTTPException(400, "Only pages of the Free Use Bible API can be shown here.")
+    got = sources.read(url, user.id)
+    if not got["ok"]:
+        raise HTTPException(404, "This page isn't available right now.")
+    return {"text": got["text"], "origin": got["origin"], "at": got["at"]}
+
+
 # ================================================================ devices & notifications
 @router.get("/devices")
 def devices_list(user: User = Depends(current_user)):

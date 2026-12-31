@@ -133,6 +133,12 @@ const srcParity = await page.evaluate(async (E) => {
   const { parseRefs } = await import('/core/local/bible.js');
   const SHARED = (await import('/core/local/shared.js')).default;
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const Mine = await import('/core/local/my-files.js');
+  for (const [text, refs, topics, want] of E.mine) if (!same(Mine.find(text, parseRefs(refs), topics), want)) throw new Error(`Your own files: ${refs} differs from the server`);
+  for (const [raw, ref, exact, text, only] of E.free_use) {
+    const t = S.extractFreeUse(raw);
+    if (t !== text || P.onlyVerses(t, parseRefs(ref)[0] || null, exact) !== only) throw new Error(`Free Use Bible API: ${ref} differs from the server`);
+  }
   const parsed = Object.fromEntries(Object.entries(E.pages).map(([k, v]) => [k, P.PARSERS[k.split('_')[0]](v)]));
   const mixed = [...parsed.studylight, ...parsed.biblehub, ...parsed.catena];
   const plan = S.plan(parseRefs('Song of Solomon 2:4; 1 Corinthians 13:4'), SHARED.default_sources, 'web', ['love', 'work and rest']).map(([s, u, l]) => [s.id, u, l]);
@@ -161,6 +167,7 @@ const models = await call(`return api.get('api/ai/models?provider=ollama');`);
 ok(models.models.some((m) => m.id === 'qwen3:8b' && m.thinking), 'lists Ollama models with thinking support');
 
 console.log('AI features');
+await call(`await api.put('api/settings', { sources: (await api.get('api/settings')).values.sources.map((s) => ({ ...s, enabled: s.id === 'interlinear' || (s.enabled && !s.id.startsWith('fub_')) })) });`);
 const study = await call(`const j = await api.runJob('passage_study', { passages: 'John 3:16-18', focus: 'love', level: 'study', thinking: true }); return j.result;`);
 ok(study && study.study_id && study.entry_id, 'passage study finished and saved');
 const lastChat = chats[chats.length - 1];

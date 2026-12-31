@@ -134,12 +134,20 @@ def biblehub_slug(slug: str) -> str:
     return "songs" if slug == "song-of-solomon" else slug.replace("-", "_")
 
 
+# The three-letter codes Bible software uses (USFM): {"John": "JHN", …}
+_CODES = ("GEN EXO LEV NUM DEU JOS JDG RUT 1SA 2SA 1KI 2KI 1CH 2CH EZR NEH EST JOB PSA PRO ECC SNG ISA JER LAM EZK DAN "
+         "HOS JOL AMO OBA JON MIC NAM HAB ZEP HAG ZEC MAL MAT MRK LUK JHN ACT ROM 1CO 2CO GAL EPH PHP COL 1TH 2TH 1TI "
+         "2TI TIT PHM HEB JAS 1PE 2PE 1JN 2JN 3JN JUD REV").split()
+BOOK_CODES = dict(zip((b[0] for b in BOOKS), _CODES))
+
+
 def template_vars(ref: dict, translation: str) -> dict:
     return {
         "book": ref["book"],
         "book_slug": ref["slug"],
         "book_bh": biblehub_slug(ref["slug"]),
         "book_nab": NAB_CODES.get(ref["book"], ref["slug"]),
+        "book_code": BOOK_CODES[ref["book"]],
         "book_q": urllib.parse.quote(ref["book"]),
         "chapter": ref["chapter"],
         "verse": ref.get("verse_start") or 1,

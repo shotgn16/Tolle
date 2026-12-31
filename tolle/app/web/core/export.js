@@ -3,6 +3,7 @@
 import { get, isNative, saveOrShare } from './api.js';
 import { BRAND } from './brand.js';
 import { errToast, field, h, kindLabel, md, modal, segmented, switchEl, toast } from './ui.js';
+import { tidy } from './tidy.js';
 
 const day = (ts) => new Date(ts * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 const when = (ts) => new Date(ts * 1000).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -36,13 +37,13 @@ export function studyMarkdown(s, opt) {
   for (const e of entries) {
     out.push('---', '', `## ${entryLabel(e)}: ${e.title || (e.author === 'ai' ? 'AI note' : 'My note')}`, '');
     out.push(`*${when(e.created_at)}${e.author === 'ai' && modelLine(e) ? ` · ${modelLine(e)}` : ''}*`, '');
-    out.push((e.content || '').trim(), '');
+    out.push((e.author === 'ai' ? tidy(e.content, { sources: e.meta?.sources, inApp: false }) : e.content || '').trim(), '');
     if (e.author === 'ai' && opt.thinking && e.meta?.thinking) {
       out.push('<details><summary>How the AI reasoned</summary>', '', e.meta.thinking.trim(), '', '</details>', '');
     }
     const src = sourcesOf(e);
     if (e.author === 'ai' && src.length) {
-      out.push('**Sources**', '', ...src.map((x) => `- [${x.name}${x.ref ? ` – ${x.ref}` : ''}](${x.url})`), '');
+      out.push('**Sources**', '', ...src.map((x) => (x.url.startsWith('#') ? `- ${x.name}${x.ref ? ` – ${x.ref}` : ''} (your own file)` : `- [${x.name}${x.ref ? ` – ${x.ref}` : ''}](${x.url})`)), '');
     }
   }
   if (opt.files && (s.files || []).length) {
@@ -82,9 +83,9 @@ function studyHtml(s, opt) {
       <div class="who">${esc(entryLabel(e))}</div>
       <h2>${esc(e.title || (e.author === 'ai' ? 'AI note' : 'My note'))}</h2>
       <p class="when">${esc(when(e.created_at))}${e.author === 'ai' && modelLine(e) ? ` · ${esc(modelLine(e))}` : ''}</p>
-      ${md(e.content)}
+      ${md(e.content, { ai: e.author === 'ai', sources: e.meta?.sources, inApp: false })}
       ${e.author === 'ai' && opt.thinking && e.meta?.thinking ? `<details><summary>How the AI reasoned</summary>${md(e.meta.thinking)}</details>` : ''}
-      ${e.author === 'ai' && src.length ? `<div class="sources"><strong>Sources</strong><ul>${src.map((x) => `<li><a href="${esc(x.url)}">${esc(x.name)}${x.ref ? ` – ${esc(x.ref)}` : ''}</a></li>`).join('')}</ul></div>` : ''}
+      ${e.author === 'ai' && src.length ? `<div class="sources"><strong>Sources</strong><ul>${src.map((x) => (x.url.startsWith('#') ? `<li>${esc(x.name)}${x.ref ? ` – ${esc(x.ref)}` : ''} (your own file)</li>` : `<li><a href="${esc(x.url)}">${esc(x.name)}${x.ref ? ` – ${esc(x.ref)}` : ''}</a></li>`)).join('')}</ul></div>` : ''}
     </section>`;
   }).join('');
   const files = opt.files && (s.files || []).length ? `<h2>Files</h2><ul>${s.files.map((f) => `<li>${esc(f.filename)}</li>`).join('')}</ul>` : '';
@@ -100,6 +101,9 @@ ${studies.map((s) => studyHtml(s, opt)).join('\n')}
 <footer>Exported from ${BRAND.name} on ${day(Date.now() / 1000)}. Purple: written by AI. Green: your own notes.</footer>
 </body></html>`;
 }
+
+/** One study as a web page of its own, with everything in it. */
+export const studyPage = (s) => htmlDocument(s.title || 'Study', [s], { ai: true, thinking: false, files: true });
 
 // Print through a hidden frame, so "Save as PDF" works without pop-ups (and inside Home Assistant).
 function printHtml(doc) {

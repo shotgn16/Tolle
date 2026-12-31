@@ -1,6 +1,7 @@
 // App shell: sign-in, navigation, routing and background polling.
 // Screens come from the features in web/features/ – see features/index.js.
 import { get, isNative, mode, post, serverUrl, setServerUrl, signedIn, token, ApiError } from './api.js';
+import { notify } from './background.js';
 import { BRAND } from './brand.js';
 import { icon } from './icons.js';
 import { applyRemembered, applyTheme, themeFromSettings } from './theme.js';
@@ -10,6 +11,7 @@ import { label as modelLabel } from './local-models.js';
 import * as dashboard from './views/dashboard.js';
 import * as settingsView from './views/settings.js';
 import * as modelsView from './views/models.js';
+import * as sourceView from './views/source.js';
 import * as tasksView from './views/tasks.js';
 
 const view = document.getElementById('view');
@@ -52,6 +54,7 @@ function buildNav() {
     [/^\/?$/, 'dashboard', (v) => dashboard.render(v)],
     ...activeFeatures().flatMap((f) => f.routes || []),
     [/^\/tasks$/, 'tasks', (v) => tasksView.render(v)],
+    [/^\/source$/, '', (v, m, q) => sourceView.render(v, q)],
     [/^\/models$/, 'settings', (v) => modelsView.render(v)],
     [/^\/settings$/, 'settings', (v, m, q) => settingsView.render(v, q)],
   ];
@@ -265,7 +268,7 @@ function startLoops() {
   const poll = async () => {
     if (!signedIn()) return;
     try {
-      for (const n of await get('api/notifications/pending')) showNotification(n);
+      for (const n of await get('api/notifications/pending')) notify(n);
     } catch { /* offline */ }
   };
   poll();
@@ -274,23 +277,6 @@ function startLoops() {
   featureStops = activeFeatures().map((f) => (f.onStart ? f.onStart() : null));
   tasksView.startWatcher();
   featureStops.push(tasksView.stopWatcher);
-}
-
-async function showNotification(n) {
-  const go = () => { window.focus(); if (n.action) location.hash = n.action.replace(/^#/, '#'); };
-  const LN = window.Capacitor?.Plugins?.LocalNotifications;
-  if (LN) {
-    try {
-      await LN.schedule({ notifications: [{ id: n.id % 2147483647, title: n.title, body: n.body, extra: { action: n.action } }] });
-      return;
-    } catch { /* fall through */ }
-  }
-  if ('Notification' in window && Notification.permission === 'granted') {
-    try { const x = new Notification(n.title, { body: n.body, icon: 'icons/icon-192.png' }); x.onclick = go; return; } catch { /* Android Chrome needs SW */ }
-  }
-  const t = h('div', { class: 'toast', onclick: () => { go(); t.remove(); } }, h('strong', {}, n.title), h('div', {}, n.body));
-  document.getElementById('toasts').append(t);
-  setTimeout(() => t.remove(), 15000);
 }
 
 // ---------------------------------------------------------------- boot

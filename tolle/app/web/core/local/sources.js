@@ -4,9 +4,11 @@
 // text came from:  offline (your saved copy) | cache (a recent copy) | online | none
 import { BOOK_BY_NAME, fill, parseRefs, templateVars } from './bible.js';
 import { request } from './http.js';
+import { gatherMine } from './my-files.js';
 import * as offline from './offline.js';
 import { FILES } from './open-bibles.js';
-import { PARSERS, pick } from './parsers.js';
+import SHARED from './shared.js';
+import { BY_VERSE, onlyVerses, PARSERS, pick } from './parsers.js';
 import { db } from './store.js';
 
 const CACHE_TTL = 30 * 86400 * 1000;
@@ -32,12 +34,49 @@ function extractBibleApi(data) {
   return (data && data.text) || '';
 }
 
+export const FREE_USE = 'bible.helloao.org';
+const NAME_OF = Object.fromEntries(SHARED.offline.usfx.map((code, i) => [code, SHARED.books[i].name]));
+
+/** A verse's content: strings, formatted text, line breaks and footnote marks. */
+function plain(content) {
+  const parts = (Array.isArray(content) ? content : [content]).map((x) => (typeof x === 'string' ? x : x?.lineBreak ? '\n' : String(x?.text || '')));
+  return parts.join(' ').split('\n').map((l) => l.split(/\s+/).filter(Boolean).join(' ')).filter(Boolean).join('\n');
+}
+
+/** A chapter from the Free Use Bible API: a commentary, cross references, original words, or people and places. */
+export function extractFreeUse(data) {
+  const chapter = data?.chapter || {};
+  const out = [];
+  const intro = plain(chapter.introduction || '');
+  if (intro) out.push(`[0] ${intro}`);
+  for (const v of chapter.content || []) {
+    if (v.references?.length) {
+      out.push(`[${v.verse}] ${v.references.slice(0, 12).map((r) => `${NAME_OF[r.book] || r.book} ${r.chapter}:${r.verse}${r.endVerse ? `-${r.endVerse}` : ''}`).join('; ')}`);
+    } else if (v.words?.length) {
+      out.push(`[${v.verse}] ${v.words.map((w) => {
+        const grammar = w.parsingFull || w.parsing;
+        return `${w.text || ''} (${[w.transliteration, w.strongs].filter(Boolean).join(', ')}) – ${w.gloss || '–'}${grammar ? ` [${grammar}]` : ''}`;
+      }).join('\n')}`);
+    } else if (v.type === 'verse') {
+      const text = plain(v.content);
+      if (text) out.push(`[${v.number}] ${text}`);
+    }
+  }
+  for (const [key, title] of [['people', 'People'], ['places', 'Places'], ['events', 'Events']]) {
+    const found = (chapter[key] || []).filter((x) => x.verses?.length)
+      .map((x) => `${x.name} (verse${x.verses.length > 1 ? 's' : ''} ${x.verses.slice(0, 8).join(', ')})`);
+    if (found.length) out.push(`${title}: ${found.join('; ')}`);
+  }
+  return out.join('\n');
+}
+
 /** The site answered that it doesn't have the page (as opposed to: couldn't be reached, or was busy). */
 const settled = (text) => !/^(HTTP (5\d\d|429|408)$|Couldn't connect|This device is offline)/.test(text || '');
 
 /** The readable text of an answer from a site: [found, text]. */
 export function pageText(r, url) {
   if (r.status !== 200) return [false, `HTTP ${r.status}`];
+  if (url.includes(FREE_USE)) { const t = extractFreeUse(r.data); return [t.length > 40, t]; }
   const text = (url.includes('bible-api.com') || typeof r.data === 'object') ? extractBibleApi(r.data) : extractHtml(r.text);
   return [text.length > 40, text];
 }
@@ -95,6 +134,7 @@ export const chapterRef = (book, n) => ({ book, slug: BOOK_BY_NAME[book].slug, c
 
 /** A source's address for a reference (or topic); null if the template doesn't fit it. */
 export function pageUrl(src, tv, ref = null) {
+  if (ref && src.only === 'ot' && SHARED.books.findIndex((b) => b.name === ref.book) >= 39) return null;   // Old Testament only
   let url = fill(src.url, tv);
   if (url && ref && url.includes('bible-api.com') && !ref.verse_start && BOOK_BY_NAME[ref.book].chapters === 1) {
     url += '&single_chapter_book_matching=indifferent';      // otherwise "Jude 1" means only verse 1
@@ -146,27 +186,45 @@ export function plan(refs, sources, translation, topics = null) {
 }
 
 /** Share the character budget between the pages, by each source's weight (in place). */
+const MIN_ROOM = 1200;      // less of a page than this isn't worth sending
+const PICK_ORDER = ['text', 'mine', 'commentaries', 'language', 'crossrefs', 'commentary', 'historical', 'pastoral', 'dictionary', 'context', 'overview'];
+const pickRank = (k) => (PICK_ORDER.includes(k) ? PICK_ORDER.indexOf(k) : 99);
+
+/** When there isn't room for every page (small models), take turns between the kinds of source, heaviest first. */
+function mostVaried(good, room) {
+  if (good.length <= room) return good;
+  const kinds = new Map();
+  for (const r of good) { if (!kinds.has(r.kind)) kinds.set(r.kind, []); kinds.get(r.kind).push(r); }
+  const turns = [...kinds.keys()].sort((a, b) => pickRank(a) - pickRank(b)).map((k) => kinds.get(k).sort((a, b) => b.weight - a.weight));
+  const chosen = [];
+  for (let n = 0; n < good.length; n += 1) for (const t of turns) if (t[n]) chosen.push(t[n]);
+  const picked = new Set(chosen.slice(0, room));
+  return good.filter((r) => picked.has(r));
+}
+
 export function share(results, budget) {
-  const good = results.filter((r) => r.ok);
+  const good = mostVaried(results.filter((r) => r.ok), Math.max(3, Math.floor(budget / MIN_ROOM)));
+  for (const r of results) if (r.ok && !good.includes(r)) Object.assign(r, { text: '', sections: [], used: false });   // read, but no room for it
   if (!good.length) return;
   const total = good.reduce((n, r) => n + r.weight, 0);
   for (const r of good) {
-    const room = Math.max(1200, Math.floor(budget * r.weight / total));
+    const room = Math.max(MIN_ROOM, Math.floor(budget * r.weight / total));
     if (r.sections?.length) { r.sections = pick(r.sections, room); r.text = ''; } else if (r.text.length > room) r.text = `${r.text.slice(0, room)}\n[…trimmed]`;
   }
 }
 
-/** Read every enabled source for the references (and topic words), split big pages into their works, fit the budget. */
-export async function gather(refs, sources, translation, budget, progress = () => {}, topics = null) {
+/** Read every enabled source for the references (and topic words), add your own files (own: false for none), split big pages into their works, fit the budget. */
+export async function gather(refs, sources, translation, budget, progress = () => {}, topics = null, { own = true, skipStudy = null } = {}) {
   const urls = plan(refs, sources, translation, topics);
-  if (!urls.length) return [];
+  const mine = own ? gatherMine(refs, topics, skipStudy) : [];
+  if (!urls.length && !mine.length) return [];
   progress(`Reading ${urls.length} study pages…`);
   let done = 0;
   const read = async ([src, url, label]) => {
     const ref = src.scope === 'passage' ? parseRefs(label, 1)[0] || null : null;
     const got = await readPage(url, ref, ref && ((n) => chapterUrl(src, ref.book, n, translation)));
     let { ok } = got;
-    const { text } = got;
+    let { text } = got;
     done += 1;
     progress(`Read ${src.name} for ${label} (${done}/${urls.length})`);
     let sections = [];
@@ -175,8 +233,12 @@ export async function gather(refs, sources, translation, budget, progress = () =
       sections = parser(text);
       if (!sections.length && ['catena', 'interlinear'].includes(src.parser)) ok = false;   // the page didn't have what we came for
     }
+    if (ok && BY_VERSE.has(src.parser)) {
+      text = onlyVerses(text, parseRefs(label, 1)[0] || null, src.parser === 'verses_exact');
+      ok = !!text;
+    }
     return { name: src.name, kind: src.kind || '', ref: label, url, ok, text: ok ? text : '', sections,
-      origin: ok ? got.origin : 'none', saved_at: ok ? got.at : null, weight: parseFloat(src.weight) || 1 };
+      origin: ok ? got.origin : 'none', saved_at: ok ? got.at : null, used: ok, weight: parseFloat(src.weight) || 1 };
   };
   // Six at a time, like the server.
   const results = new Array(urls.length);
@@ -184,6 +246,7 @@ export async function gather(refs, sources, translation, budget, progress = () =
   await Promise.all(Array.from({ length: Math.min(6, urls.length) }, async () => {
     while (next < urls.length) { const i = next; next += 1; results[i] = await read(urls[i]); }
   }));
+  results.unshift(...mine);
   share(results, budget);
   const saved = results.filter((r) => r.origin === 'offline').length;
   if (saved) progress(`Using ${saved} saved page${saved > 1 ? 's' : ''} and ${results.filter((r) => r.origin === 'online' || r.origin === 'cache').length} from the sites`);
@@ -200,18 +263,18 @@ export function preview(r) {
   return r.text.slice(0, 500);
 }
 
-const KIND_ORDER = ['text', 'commentaries', 'commentary', 'historical', 'language', 'pastoral', 'dictionary', 'overview', 'other'];
+const KIND_ORDER = ['text', 'mine', 'commentaries', 'commentary', 'historical', 'language', 'crossrefs', 'pastoral', 'dictionary', 'context', 'overview', 'other'];
 const kindRank = (k) => (KIND_ORDER.includes(k) ? KIND_ORDER.indexOf(k) : 99);
 
 export function formatForPrompt(results) {
   const good = results.filter((r) => r.ok).map((r, i) => [r, i]).sort((a, b) => kindRank(a[0].kind) - kindRank(b[0].kind) || a[1] - b[1]).map(([r]) => r);
   const blocks = [];
   for (const r of good) {
-    const head = `### SOURCE: ${r.name} — ${r.ref}\nURL: ${r.url}`;
+    const head = `### SOURCE: ${r.name} — ${r.ref}\n${r.url.startsWith('#') ? "The user's own file" : `URL: ${r.url}`}`;
     if (r.sections?.length) blocks.push(`${head}\n${r.sections.map((s) => `#### ${s.label} · ${s.group}\n${s.text}`).join('\n\n')}`);
     else if (r.text) blocks.push(`${head}\n${r.text}`);
   }
   return blocks.length ? blocks.join('\n\n') : '(No external sources could be retrieved.)';
 }
 
-export const sourceMeta = (results) => results.map((r) => ({ name: r.name, ref: r.ref, url: r.url, ok: r.ok, origin: r.origin, saved_at: r.saved_at }));
+export const sourceMeta = (results) => results.map((r) => ({ name: r.name, ref: r.ref, url: r.url, ok: r.ok, used: r.used ?? r.ok, origin: r.origin, saved_at: r.saved_at }));

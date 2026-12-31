@@ -14,11 +14,27 @@ Keep Bible text, commentaries, the Church Fathers, original languages and dictio
 |---|---|
 | **Books** | See what each site has for a book, how many pages and roughly how big, then tick the sites and chapters you want. |
 | **Whole Bibles** | Ten English translations. Each is a single download from the [open-bibles](https://github.com/seven1m/open-bibles) project, because bible-api.com asks apps not to download whole Bibles through it. |
-| **Dictionary words** | Entries from Easton's Bible Dictionary. Words from your own studies come first. |
+| **Words** | Entries from Easton's and Smith's Bible Dictionaries and Torrey's Topical Textbook. Words from your own studies come first. |
+| **Your files** | Your own PDFs, Word documents and text files. See [below](#your-own-files). |
 
 Sites you added yourself in **Settings → Sources** are offered too.
 
-**It takes a while.** Tolle asks each site for one page at a time with a pause in between. A whole book verse by verse can take from a few minutes to over an hour (John is about 45 minutes). On a server it carries on in the background. In the phone app it runs while Tolle is open and continues where it stopped. Pause, continue or change a download at any time.
+**It takes a while.** Tolle asks each site for one page at a time with a pause in between. A whole book verse by verse can take from a few minutes to over an hour (John is about 45 minutes). On a server it carries on in the background. Pause, continue or change a download at any time.
+
+**On a phone or tablet running on its own:**
+
+- **Android:** downloads carry on when you switch to another app or turn the screen off. A small *Tolle is working* notification shows meanwhile. Swipe Tolle away in the list of recent apps to stop. Android allows about six hours of this a day.
+- **iPhone and iPad:** iOS pauses an app about half a minute after you leave it, and apps can't change that. Keep Tolle open for a big download, or come back to it: it continues where it stopped.
+
+**New sources.** When an update adds sources, the **Saved** tab offers to add them to the books you already keep.
+
+## Your own files
+
+**Browse & add → Your files → Add files.** Tolle reads the text once, keeps its own encrypted copy, and only uses that copy from then on. Your original isn't touched, so you can move or delete it. **Export** gives any file back exactly as you added it.
+
+When you study a passage or a word, Tolle finds the parts of your files that mention it and gives them to the AI with the other sources. The note lists each file it used. Turn this off with **Use my files in studies**.
+
+A scanned PDF is a picture of a page, so there's no text to find. Open the file's study and choose **Transcribe with AI** (needs an AI that can see images; it reads the first eight pages).
 
 ## Which text is used
 
@@ -44,11 +60,24 @@ If a site takes a page down, your copy stays.
 
 Open any saved page to read it, check it, or **Edit** it. In Bible text, keep one verse on each line starting with its reference. Each page keeps its earlier texts (ten, unless you change it): **Compare or restore** shows the difference and brings one back. The **History** tab lists every decision, edit and restore.
 
+## Keep a copy you can open without Tolle
+
+*Phone and tablet app running on its own.* **Preferences → Keep a copy I can open without Tolle** writes your notes and saved pages as ordinary web pages, and keeps them up to date. Open **Contents** to see everything.
+
+- **Android:** in **Documents → Tolle**. They stay if you remove Tolle.
+- **iPhone and iPad:** in **Files → On My iPhone → Tolle**. iOS deletes them with the app, so copy them elsewhere first.
+
+These copies **aren't encrypted**, so it's off until you turn it on. Tolle never reads them back: changing or deleting them changes nothing in Tolle.
+
+## Move your library to another phone
+
+**Preferences → Move your library → Save a copy** makes one encrypted file with every saved page, your edits and their history. On the other phone (or after reinstalling), choose **Load a copy** and enter the same password. It only adds pages, and never replaces one you have. Your notes and settings are in the ordinary backup in **Settings → Account**.
+
 ## Good to know
 
 - The storage limit is 500 MB. Downloads pause when it's reached; nothing is deleted. Before Tolle has saved a few pages from a site, sizes are estimates.
 - On phones, downloads wait for Wi-Fi unless you allow mobile data in **Preferences**.
 - Some sites ask not to have certain pages downloaded in bulk. Tolle respects that, leaves those pages out and says so. Studies can still read them online.
 - *Nothing on the site* is normal for the Church Fathers, who didn't comment on every verse.
-- **Backups:** a phone's own backup includes the list of what you keep, not the pages, so they download again after a restore. Texts you edited, and page histories, aren't in it. On a server and in Home Assistant, the library is part of the data folder, so backups grow with it.
+- **Backups:** a phone's own backup includes the list of what you keep, not the pages, so they download again after a restore. Texts you edited, and page histories, aren't in it: use **Save a copy** above for those. Your own files are in the backup. On a server and in Home Assistant, the library is part of the data folder, so backups grow with it.
 - This is for your own personal study. Many commentaries are in the public domain, but some, such as Enduring Word and BibleProject, are not: please don't pass on copies.

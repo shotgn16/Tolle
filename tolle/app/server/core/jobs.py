@@ -101,7 +101,7 @@ def system_message(cfg) -> dict:
 
 def source_meta(results) -> list[dict]:
     return [{"name": r["name"], "ref": r["ref"], "url": r["url"], "ok": r["ok"],
-             "origin": r.get("origin"), "saved_at": r.get("saved_at")} for r in results]
+             "used": r.get("used", r["ok"]), "origin": r.get("origin"), "saved_at": r.get("saved_at")} for r in results]
 
 
 def model_meta(meta, params, model, thinking_text) -> dict:
@@ -164,11 +164,25 @@ def _run(job_id: int, user_id: int, kind: str, params: dict) -> None:
             raise AIError("The model returned an empty answer.")
         result = fin(user_id, params, meta, out["text"], out.get("thinking", ""), model)
         _set(job_id, status="done", progress="Done", result_enc=enc(result))
+        _tell(user_id, cfg, kind, params, True)
     except (AIError, HTTPException) as exc:
         _set(job_id, status="error", error=str(getattr(exc, "detail", exc)))
+        _tell(user_id, settings.get_all(user_id), kind, params, False)
     except Exception as exc:
         traceback.print_exc()
         _set(job_id, status="error", error=f"{type(exc).__name__}: {exc}")
+
+
+def _tell(user_id: int, cfg: dict, kind: str, params: dict, ok: bool) -> None:
+    """Home Assistant notification for a finished task, if wanted. (Open Tolle apps notify by themselves, see tasks.js.)"""
+    if not (cfg.get("notify.tasks") and cfg.get("notify.tasks_ha")):
+        return
+    from . import notify
+    name, about = kind.replace("_", " ").capitalize(), _subject(user_id, params)
+    try:
+        notify.send_ha(user_id, f"{name} is ready" if ok else f"{name} didn't finish", about or "Open Tolle to see it.", None)
+    except Exception:
+        traceback.print_exc()
 
 
 def get(user_id: int, job_id: int) -> dict:

@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.9.0
+
+**Keeps working in the background**
+- **Android:** downloads and AI tasks carry on when you switch apps or turn the screen off, with a small notification.
+  Swipe Tolle away to stop them.
+- **iPhone and iPad:** Tolle uses the half minute iOS allows after you leave, then continues when you come back.
+- **A notification when an AI task finishes**, or when a download is ready, if you're not looking at Tolle. Home
+  Assistant can send it too (**Settings → Devices & notifications**).
+
+**Much more to study with, all of it available offline**
+- Whole commentaries: Jamieson, Fausset & Brown, John Gill, Adam Clarke, John Calvin, Keil & Delitzsch and the
+  Tyndale Open Study Notes.
+- Cross references for each verse, every Greek and Hebrew word with its meaning and grammar, and the people, places
+  and events of each chapter.
+- Smith's Bible Dictionary and Torrey's Topical Textbook, next to Easton's.
+- For books you already saved, the Offline library offers to add these.
+
+**Your own files**
+- Add PDFs, Word documents and text files in **Offline library → Browse & add → Your files**. Studies use the parts that
+  mention your passage or word, and say so. Tolle keeps an encrypted copy, never touches your original, and can export
+  it again.
+
+**Your library outside Tolle** (phone and tablet app running on its own)
+- **Keep a copy I can open without Tolle:** your notes and saved pages as web pages in your phone's own files. Off until
+  you turn it on, because these copies aren't encrypted.
+- **Save a copy / Load a copy:** the whole library in one encrypted file, to move to another phone.
+
+**Fixed**
+- Greek and Hebrew in AI answers appear as letters, not as codes such as `$\delta\omicron$`. Notes you already have are
+  shown correctly too.
+- Web addresses in answers become named links, and misspelt ones are put right.
+- Saving is safer on phones: a file is written completely before it replaces the old one, so closing Tolle at the wrong
+  moment can't damage it.
+- Small AI models get a mix of sources that fits, instead of a sliver of every one.
+
+**Please note**
+- **StudyLight refuses requests from apps like Tolle**, so its pages are usually unavailable. The new sources cover much of
+  the same ground.
+- **Updating on Android from 0.8.0 or earlier:** those builds had temporary keys, so Android won't update over them. Make a backup
+  in **Settings → Account** and save it outside Tolle, then uninstall, install this version and restore. Saved books
+  and AI models download again. Phones connected to a Tolle server lose nothing.
+- New sources mean bigger downloads and more pages read for each study. Switch off any you don't want in
+  **Settings → Sources**.
+
 ## 0.8.0
 
 **Offline library**

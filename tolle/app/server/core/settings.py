@@ -12,7 +12,7 @@ from .crypto import dec_json, enc
 
 # Where studies get their material. Users can switch these off, edit them or add their own in Settings → Sources.
 #   scope:  passage (the whole reference) | verse (the first verse) | chapter | book | topic (a word, e.g. "love")
-#   kind:   text | commentaries | commentary | historical | language | pastoral | dictionary | overview
+#   kind:   text | commentaries | commentary | historical | language | crossrefs | pastoral | dictionary | context | overview
 #   parser: pages holding many works are split into them so each is heard (see core/source_parsers.py)
 #   weight: share of the source text budget, relative to the others
 DEFAULT_SOURCES = [
@@ -41,7 +41,8 @@ DEFAULT_SOURCES = [
         "scope": "verse", "parser": "catena", "weight": 2,
     },
     {
-        "id": "interlinear", "name": "Bible Hub – Greek/Hebrew interlinear", "kind": "language", "enabled": True,
+        # Off to begin with: the Berean interlinear below has the same for every verse, a chapter at a time.
+        "id": "interlinear", "name": "Bible Hub – Greek/Hebrew interlinear", "kind": "language", "enabled": False,
         "url": "https://biblehub.com/interlinear/{book_bh}/{chapter}-{verse}.htm",
         "scope": "verse", "parser": "interlinear", "weight": 1,
     },
@@ -61,13 +62,82 @@ DEFAULT_SOURCES = [
         "scope": "book", "weight": 0.75,
     },
     {
-        "id": "easton", "name": "Easton's Bible Dictionary (StudyLight)", "kind": "dictionary", "enabled": True,
-        "url": "https://www.studylight.org/dictionaries/eng/ebd/{topic_letter}/{topic_slug}.html",
+        "id": "easton", "name": "Easton's Bible Dictionary (BibleStudyTools)", "kind": "dictionary", "enabled": True,
+        "url": "https://www.biblestudytools.com/dictionaries/eastons-bible-dictionary/{topic_slug}.html",
+        "scope": "topic", "weight": 0.75,
+    },
+    # The Free Use Bible API (bible.helloao.org) is made for apps: its terms welcome downloading, keeping and AI use.
+    {
+        "id": "fub_jfb", "name": "Jamieson, Fausset & Brown", "kind": "commentary", "enabled": True,
+        "url": "https://bible.helloao.org/api/c/jamieson-fausset-brown/{book_code}/{chapter}.json",
+        "scope": "chapter", "parser": "verses", "weight": 0.9,
+    },
+    {
+        "id": "fub_gill", "name": "John Gill – Exposition of the Bible", "kind": "commentary", "enabled": True,
+        "url": "https://bible.helloao.org/api/c/john-gill/{book_code}/{chapter}.json",
+        "scope": "chapter", "parser": "verses", "weight": 0.9,
+    },
+    {
+        "id": "fub_clarke", "name": "Adam Clarke – Commentary", "kind": "commentary", "enabled": True,
+        "url": "https://bible.helloao.org/api/c/adam-clarke/{book_code}/{chapter}.json",
+        "scope": "chapter", "parser": "verses", "weight": 0.9,
+    },
+    {
+        "id": "fub_calvin", "name": "John Calvin – Commentaries", "kind": "commentary", "enabled": True,
+        "url": "https://bible.helloao.org/api/c/john-calvin/{book_code}/{chapter}.json",
+        "scope": "chapter", "parser": "verses", "weight": 0.9,
+    },
+    {
+        "id": "fub_kd", "name": "Keil & Delitzsch – Old Testament", "kind": "commentary", "enabled": True,
+        "url": "https://bible.helloao.org/api/c/keil-delitzsch/{book_code}/{chapter}.json",
+        "scope": "chapter", "parser": "verses", "only": "ot", "weight": 0.9,
+    },
+    {
+        # Modern evangelical notes (Tyndale House Publishers, CC BY-SA 4.0).
+        "id": "fub_tyndale", "name": "Tyndale Open Study Notes", "kind": "commentary", "enabled": True,
+        "url": "https://bible.helloao.org/api/c/tyndale/{book_code}/{chapter}.json",
+        "scope": "chapter", "parser": "verses", "weight": 1,
+    },
+    {
+        # Off to begin with: Matthew Henry is also read from BibleStudyTools above.
+        "id": "fub_mh", "name": "Matthew Henry (Free Use Bible API)", "kind": "commentary", "enabled": False,
+        "url": "https://bible.helloao.org/api/c/matthew-henry/{book_code}/{chapter}.json",
+        "scope": "chapter", "parser": "verses", "weight": 0.9,
+    },
+    {
+        # How passages relate: 340,000 links between verses, strongest first (CC BY 4.0).
+        "id": "fub_xref", "name": "Cross references (OpenBible.info)", "kind": "crossrefs", "enabled": True,
+        "url": "https://bible.helloao.org/api/d/open-cross-ref/{book_code}/{chapter}.json",
+        "scope": "chapter", "parser": "verses_exact", "weight": 1,
+    },
+    {
+        # Every word: original, how it sounds, Strong's number, meaning and grammar.
+        "id": "fub_words", "name": "Hebrew & Greek word by word (Berean interlinear)", "kind": "language", "enabled": True,
+        "url": "https://bible.helloao.org/api/d/bsb-interlinear/{book_code}/{chapter}.json",
+        "scope": "chapter", "parser": "verses_exact", "weight": 1,
+    },
+    {
+        # Who and what a chapter mentions (CC BY-SA 4.0).
+        "id": "fub_people", "name": "People, places & events (Theographic)", "kind": "context", "enabled": True,
+        "url": "https://bible.helloao.org/api/d/theographic/{book_code}/{chapter}.json",
+        "scope": "chapter", "weight": 0.4,
+    },
+    {
+        "id": "smith", "name": "Smith's Bible Dictionary (BibleStudyTools)", "kind": "dictionary", "enabled": True,
+        "url": "https://www.biblestudytools.com/dictionaries/smiths-bible-dictionary/{topic_slug}.html",
+        "scope": "topic", "weight": 0.75,
+    },
+    {
+        # Statements about a topic, each with its Bible references.
+        "id": "torrey", "name": "Torrey's Topical Textbook (BibleStudyTools)", "kind": "crossrefs", "enabled": True,
+        "url": "https://www.biblestudytools.com/concordances/torreys-topical-textbook/{topic_slug}.html",
         "scope": "topic", "weight": 0.75,
     },
 ]
 
 DEFAULT_SOURCE_IDS = [s["id"] for s in DEFAULT_SOURCES]
+# Built-in sources whose address changed: {id: the old address}. Your own changes to an address are kept.
+MOVED = {"easton": "https://www.studylight.org/dictionaries/eng/ebd/{topic_letter}/{topic_slug}.html"}   # StudyLight refuses apps
 
 
 def with_new_sources(sources: list[dict], known: list[str]) -> tuple[list[dict], list[str]]:
@@ -82,6 +152,8 @@ def with_new_sources(sources: list[dict], known: list[str]) -> tuple[list[dict],
         mine = have.get(d["id"])
         if mine is not None:
             row = next(s for s in out if s.get("id") == d["id"])
+            if row.get("url") == MOVED.get(d["id"]):
+                row.update(url=d["url"], name=d["name"])
             for k in ("parser", "weight"):
                 if k in d:
                     row.setdefault(k, d[k])
@@ -123,8 +195,11 @@ DEFAULTS: dict[str, Any] = {
     "study.perspective": "",          # e.g. "Evangelical", "Reformed", "Catholic" – optional
     "study.default_level": "study",
     "sources": DEFAULT_SOURCES,
+    "sources.mine": True,              # use your own uploaded files in studies, where they mention the passage or word
     "notify.ha_url": "",               # Docker installs: your HA URL
     "notify.ha_token": "",             # Docker installs: long-lived access token
+    "notify.tasks": True,               # tell you when an AI task finishes and you're not looking at Tolle
+    "notify.tasks_ha": False,          # … also through your Home Assistant notify services
     "notify.ha_services": [],          # e.g. ["mobile_app_pixel_8"]
     "api.key": "",                     # personal key for Shortcuts / share sheet (X-Api-Key header)
     "ui.theme": "auto",               # auto | light | dark

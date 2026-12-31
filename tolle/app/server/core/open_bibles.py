@@ -10,7 +10,7 @@ web/core/local/open-bibles.js is the same reader for the phone app; the tests co
 import html
 import re
 
-from .bible import BOOKS
+from .bible import BOOK_CODES, BOOKS
 
 BASE = "https://raw.githubusercontent.com/seven1m/open-bibles/master/"
 # translation: (file, name, rough size of the download in MB)
@@ -27,9 +27,7 @@ FILES = {
     "oeb-cw": ("eng-gb-oeb.osis.xml", "Open English Bible (UK)", 2.8),
 }
 
-_USFX = ("GEN EXO LEV NUM DEU JOS JDG RUT 1SA 2SA 1KI 2KI 1CH 2CH EZR NEH EST JOB PSA PRO ECC SNG ISA JER LAM EZK DAN "
-         "HOS JOL AMO OBA JON MIC NAM HAB ZEP HAG ZEC MAL MAT MRK LUK JHN ACT ROM 1CO 2CO GAL EPH PHP COL 1TH 2TH 1TI "
-         "2TI TIT PHM HEB JAS 1PE 2PE 1JN 2JN 3JN JUD REV").split()
+_USFX = list(BOOK_CODES.values())
 _OSIS = ("Gen Exod Lev Num Deut Josh Judg Ruth 1Sam 2Sam 1Kgs 2Kgs 1Chr 2Chr Ezra Neh Esth Job Ps Prov Eccl Song Isa Jer "
          "Lam Ezek Dan Hos Joel Amos Obad Jonah Mic Nah Hab Zeph Hag Zech Mal Matt Mark Luke John Acts Rom 1Cor 2Cor Gal "
          "Eph Phil Col 1Thess 2Thess 1Tim 2Tim Titus Phlm Heb Jas 1Pet 2Pet 1John 2John 3John Jude Rev").split()

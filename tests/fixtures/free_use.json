@@ -1,0 +1,212 @@
+[
+ [
+  {
+   "commentary": {
+    "id": "x"
+   },
+   "chapter": {
+    "number": 3,
+    "introduction": "About  this chapter.",
+    "content": [
+     {
+      "type": "verse",
+      "number": 1,
+      "content": [
+       "On Nicodemus.\nSecond  paragraph.",
+       {
+        "noteId": 1
+       }
+      ]
+     },
+     {
+      "type": "heading",
+      "content": [
+       "x"
+      ]
+     },
+     {
+      "type": "verse",
+      "number": 14,
+      "content": [
+       "As Moses lifted up.",
+       {
+        "lineBreak": true
+       },
+       {
+        "text": "The serpent."
+       }
+      ]
+     },
+     {
+      "type": "verse",
+      "number": 17,
+      "content": [
+       "Not to condemn."
+      ]
+     }
+    ]
+   }
+  },
+  "John 3:16-17",
+  false
+ ],
+ [
+  {
+   "commentary": {
+    "id": "x"
+   },
+   "chapter": {
+    "number": 3,
+    "content": [
+     {
+      "type": "verse",
+      "number": 16,
+      "content": [
+       "God so loved."
+      ]
+     }
+    ]
+   }
+  },
+  "John 3",
+  false
+ ],
+ [
+  {
+   "dataset": {
+    "id": "open-cross-ref"
+   },
+   "chapter": {
+    "number": 22,
+    "content": [
+     {
+      "verse": 1,
+      "references": [
+       {
+        "book": "REV",
+        "chapter": 7,
+        "verse": 17,
+        "score": 74
+       },
+       {
+        "book": "PSA",
+        "chapter": 36,
+        "verse": 8,
+        "endVerse": 9,
+        "score": 59
+       }
+      ]
+     },
+     {
+      "verse": 2,
+      "references": []
+     },
+     {
+      "verse": 3,
+      "references": [
+       {
+        "book": "SNG",
+        "chapter": 1,
+        "verse": 2,
+        "score": 1
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "Revelation 22:1-2",
+  true
+ ],
+ [
+  {
+   "dataset": {
+    "id": "bsb-interlinear"
+   },
+   "chapter": {
+    "number": 1,
+    "content": [
+     {
+      "verse": 1,
+      "words": [
+       {
+        "pos": 1,
+        "bsbPos": 1,
+        "language": "hebrew",
+        "text": "בְּרֵאשִׁ֖ית",
+        "transliteration": "bə·rê·šîṯ",
+        "parsing": "Prep-b | N-fs",
+        "parsingFull": "Preposition-b | Noun - feminine singular",
+        "strongs": "H7225",
+        "gloss": "In the beginning"
+       },
+       {
+        "pos": 2,
+        "text": "בָּרָ֣א",
+        "transliteration": "bā·rā",
+        "strongs": "H1254",
+        "gloss": "created"
+       },
+       {
+        "pos": 3,
+        "text": "אֵ֥ת",
+        "transliteration": "’êṯ",
+        "strongs": "H853",
+        "gloss": ""
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "Genesis 1:1",
+  true
+ ],
+ [
+  {
+   "dataset": {
+    "id": "theographic"
+   },
+   "chapter": {
+    "number": 2,
+    "people": [
+     {
+      "id": "god_1324",
+      "name": "God",
+      "verses": [
+       2,
+       3,
+       4,
+       5,
+       7,
+       8,
+       9,
+       15,
+       16
+      ]
+     },
+     {
+      "id": "adam",
+      "name": "Adam",
+      "verses": [
+       19
+      ]
+     }
+    ],
+    "places": [],
+    "events": [
+     {
+      "id": "e",
+      "name": "Creation of Adam and Eve",
+      "verses": [
+       4,
+       5
+      ]
+     }
+    ]
+   }
+  },
+  "Genesis 2",
+  true
+ ]
+]

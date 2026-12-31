@@ -74,6 +74,8 @@ def _wait(p: dict, message: str) -> None:
 # ---------------------------------------------------------------- asking a site
 def _rules(url: str, name: str) -> dict | None:
     """The site's robots.txt rules, remembered for a day. None: it couldn't be reached."""
+    if name in catalogue.API_HOSTS:
+        return {"rules": [], "delay": 0.0}
     at, rules = _robots.get(name, (0, None))
     if time.time() - at < 86400:
         return rules
@@ -96,7 +98,7 @@ def ask(url: str, etag: str = "") -> dict:
         return {"is": "unreachable"}
     if r.status_code == 304:
         return {"is": "same"}
-    if r.status_code in (404, 410):
+    if r.status_code in (404, 410) or (r.status_code == 403 and sources.FREE_USE in url):   # its storage says 403 for "no such file"
         return {"is": "nothing"}
     if r.status_code in (401, 403, 451):
         return {"is": "refused"}
@@ -384,7 +386,8 @@ def housekeeping(user_id: int) -> None:
                 chosen.append(c["id"])
                 room -= c["bytes"]
         if chosen:
-            add_pack(user_id, "book", s["book"], {"chapters": [], "sources": chosen, "translation": translation}, auto=True)
+            add_pack(user_id, "book", s["book"], {"chapters": [], "sources": chosen, "translation": translation,
+                                                       "known": catalogue.source_ids(user_id)}, auto=True)
             notify.send(user_id, f"Saving {s['book']} for offline use",
                         f"You've studied it {s['times']} times this month, so Tolle is keeping it. Tap to see or change what's downloaded.",
                         "#/offline")

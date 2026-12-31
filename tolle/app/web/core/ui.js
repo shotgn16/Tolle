@@ -1,6 +1,7 @@
 // Small DOM toolkit and shared components.
 import { get, openFile, del, post, runJob } from './api.js';
 import { icon } from './icons.js';
+import { address, tidy } from './tidy.js';
 import * as phone from './local-models.js';
 
 export function h(tag, attrs = {}, ...children) {
@@ -32,12 +33,13 @@ export function mount(el, ...kids) {
   el.append(...kids.flat(Infinity).filter((k) => k != null && k !== false));
 }
 
-export function md(text) {
-  const html = window.marked.parse(text || '', { breaks: true, gfm: true });
+/** Markdown to safe HTML. For the AI's writing pass { ai: true, sources } and it is tidied first (see tidy.js). */
+export function md(text, { ai = false, sources = [], inApp = true } = {}) {
+  const html = window.marked.parse((ai ? tidy(text, { sources, inApp }) : text) || '', { breaks: true, gfm: true });
   const clean = window.DOMPurify.sanitize(html, { ADD_ATTR: ['target'] });
   const div = document.createElement('div');
   div.innerHTML = clean;
-  div.querySelectorAll('a[href]').forEach((a) => { a.target = '_blank'; a.rel = 'noopener noreferrer'; });
+  div.querySelectorAll('a[href]').forEach((a) => { if (a.getAttribute('href').startsWith('#')) return; a.target = '_blank'; a.rel = 'noopener noreferrer'; });
   return div.innerHTML;
 }
 
@@ -220,11 +222,11 @@ const TYPE_LABEL = {
 export function noteCard(entry, { onChange } = {}) {
   const isAI = entry.author === 'ai';
   const m = entry.meta || {};
-  const body = h('div', { class: 'prose', html: md(entry.content) });
+  const body = h('div', { class: 'prose', html: md(entry.content, { ai: isAI, sources: m.sources }) });
   const actions = h('div', { class: 'note-actions' });
   const copy = h('button', {
     class: 'small ghost', title: 'Copy text',
-    onclick: async () => { await navigator.clipboard.writeText(entry.content); toast('Copied'); },
+    onclick: async () => { await navigator.clipboard.writeText(isAI ? tidy(entry.content, { sources: m.sources, inApp: false }) : entry.content); toast('Copied'); },
   }, icon('copy', 15), 'Copy');
   actions.append(copy);
   if (!isAI) {
@@ -233,7 +235,7 @@ export function noteCard(entry, { onChange } = {}) {
     actions.append(h('button', {
       class: 'small ghost', title: 'Make an editable copy in your own words',
       onclick: async () => {
-        await post(`api/studies/${entry.study_id}/entries`, { title: `My notes on: ${entry.title}`, content: entry.content });
+        await post(`api/studies/${entry.study_id}/entries`, { title: `My notes on: ${entry.title}`, content: tidy(entry.content, { sources: m.sources, inApp: false }) });
         toast('Copied into a new note of your own – edit it freely.');
         onChange && onChange();
       },
@@ -248,8 +250,8 @@ export function noteCard(entry, { onChange } = {}) {
   if (isAI && m.sources && m.sources.length) {
     const saved = m.sources.filter((s) => s.origin === 'offline').length;
     extras.push(h('details', { class: 'extra' }, h('summary', {}, `Sources checked (${m.sources.filter((s) => s.ok).length}/${m.sources.length} available${saved ? `, ${saved} from your offline library` : ''})`),
-      h('ul', {}, m.sources.map((s) => h('li', {}, s.ok ? '✓ ' : '✗ ', h('a', { href: s.url, target: '_blank', rel: 'noopener' }, `${s.name} – ${s.ref}`),
-        !s.ok ? ' (unavailable)' : s.origin === 'offline' ? ` – your saved copy, ${fmtDay(s.saved_at)}` : s.origin === 'cache' ? ` – recent copy, ${fmtDay(s.saved_at)}` : s.origin === 'online' ? ' – online' : '')))));
+      h('ul', {}, m.sources.map((s) => h('li', {}, s.ok ? '✓ ' : '✗ ', h('a', { href: address(s), target: address(s).startsWith('#') ? null : '_blank', rel: 'noopener' }, `${s.name} – ${s.ref}`),
+        s.used === false && s.ok ? ' – read, but there was no room for it in this request' : !s.ok ? ' (unavailable)' : s.origin === 'mine' ? ' – your own file' : s.origin === 'offline' ? ` – your saved copy, ${fmtDay(s.saved_at)}` : s.origin === 'cache' ? ` – recent copy, ${fmtDay(s.saved_at)}` : s.origin === 'online' ? ' – online' : '')))));
   }
   if (isAI && m.thinking) {
     extras.push(h('details', { class: 'extra' }, h('summary', {}, 'Model reasoning'), h('pre', {}, m.thinking)));

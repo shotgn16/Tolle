@@ -260,7 +260,7 @@ const PRESETS = {
 
 // ---------------------------------------------------------------- sources
 const SOURCE_KINDS = [['text', 'Bible text'], ['commentaries', 'Many commentaries'], ['commentary', 'Commentary'], ['historical', 'Historical writings'],
-  ['language', 'Original languages'], ['pastoral', 'Sermons & pastoral'], ['dictionary', 'Dictionary'], ['overview', 'Book overview'], ['other', 'Other']];
+  ['language', 'Original languages'], ['crossrefs', 'Cross references'], ['pastoral', 'Sermons & pastoral'], ['dictionary', 'Dictionary'], ['context', 'People & places'], ['overview', 'Book overview'], ['other', 'Other']];
 const SOURCE_SCOPES = [['passage', 'the passage'], ['verse', 'the first verse'], ['chapter', 'the chapter'], ['book', 'the book'], ['topic', 'a topic word']];
 
 function sourcesTab(root) {
@@ -345,6 +345,7 @@ function deviceNotifyTab(root) {
   root.append(h('div', { class: 'card' },
     h('h3', {}, 'Notifications'),
     h('p', {}, 'Tolle shows reading reminders and “What did you read?” prompts as notifications on this device. Turn the daily reminder on in the Reading tab.'),
+    h('div', { class: 'field' }, switchEl('Tell me when an AI task or a download finishes while Tolle isn’t on the screen', state.settings['notify.tasks'], (v) => save({ 'notify.tasks': v }))),
     h('button', {
       class: 'small',
       onclick: async () => {
@@ -418,6 +419,7 @@ async function notifyTab(root) {
       h('p', {}, 'Every phone, tablet or browser that signs in is detected automatically. Choose which ones receive notifications. ',
         'Browsers show notifications while Tolle is open (or installed as an app); the mobile apps use native notifications.'),
       h('p', {}, `This device: ${perm === 'granted' ? '✓ notifications allowed' : perm === 'denied' ? '✗ notifications blocked in browser settings' : 'not yet allowed'} `, permBtn),
+      h('div', { class: 'field' }, switchEl('Tell me when an AI task finishes while Tolle isn’t on the screen', s['notify.tasks'], (v) => save({ 'notify.tasks': v }))),
       window.tolleDesktop ? h('p', {}, h('button', { class: 'small primary', onclick: () => window.tolleDesktop.connectPhone() }, 'Connect a phone or tablet…')) : null,
       devWrap),
     h('div', { class: 'card' },
@@ -427,6 +429,7 @@ async function notifyTab(root) {
         : 'Optional: send notifications through Home Assistant (e.g. the Companion app). Create a long-lived access token in your HA profile.'),
       state.addon ? null : h('div', { class: 'grid two' }, field('Home Assistant URL', haUrl), field('Access token', haToken)),
       svcWrap,
+      h('div', { class: 'field', style: { marginTop: '10px' } }, switchEl('Also tell me here when an AI task finishes', s['notify.tasks_ha'], (v) => save({ 'notify.tasks_ha': v }))),
       h('div', { class: 'row', style: { marginTop: '10px' } },
         h('button', { class: 'small', onclick: async () => { await save(vals, 'Saved'); loadServices(); } }, icon('refresh', 15), 'Refresh services'),
         h('button', { class: 'small', onclick: async () => { await save({ ...vals, 'notify.ha_services': [...chosen] }); const r = await post('api/notifications/test'); toast(r.ok ? 'Test sent to all selected devices and services' : r.errors.join('; '), r.ok ? 'info' : 'error'); } }, 'Send test to all'))),

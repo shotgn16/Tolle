@@ -48,6 +48,10 @@ await ctx.route('**/*', async (route) => {
     if (req.headers()['if-none-match'] === 'v1') return route.fulfill({ status: 304, headers: cors });
     return route.fulfill({ status: 200, headers: { ...cors, etag: 'v1', 'content-type': 'text/plain' }, body: E.xml.usfx });
   }
+  if (u.hostname === 'bible.helloao.org') {
+    if (u.pathname.includes('keil')) return route.fulfill({ status: 403, headers: cors, body: '' });
+    return route.fulfill({ headers: cors, json: { chapter: { number: 1, content: Array.from({ length: 22 }, (_, i) => ({ type: 'verse', number: i + 1, content: [`Clarke on verse ${i + 1}, a note of some length.`] })) } } });
+  }
   if (u.hostname === 'bible-api.com') {
     const [book, ch] = decodeURIComponent(u.pathname.slice(1)).split(/ (?=\d+$)/);
     const n = VERSES[book]?.[ch - 1] || 3;
@@ -96,8 +100,8 @@ await shot('01-browse');
 await page.fill('input[type=search]', 'ruth');
 await page.click('.off-tile:has-text("Ruth")');
 await page.waitForSelector('.off-choice');
-ok(await page.locator('.off-choice').count() === 8, 'every site with something for the book is listed, with sizes');
-for (const name of ['StudyLight', 'Bible Hub – comm', 'Catena', 'interlinear', 'Matthew Henry']) await page.uncheck(`.off-choice:has-text("${name}") input`);
+ok(await page.locator('.off-choice').count() === 18, 'every site with something for the book is listed, with sizes');
+for (const c of await page.locator('.off-choice').all()) await c.locator('input').setChecked(/Bible text|Enduring|BibleProject/.test(await c.textContent()));
 ok(/9 pages/.test(await page.textContent('.off-total')), `the total follows your choices (${(await page.textContent('.off-total')).slice(0, 40)})`);
 await page.fill('.modal .field input', '1-9');
 await page.waitForSelector('.off-total .danger');
@@ -128,6 +132,27 @@ const study = await call(`return (await api.runJob('passage_study', { passages: 
 ok(/Ruth 1:16 Verse 16/.test(net.prompts.at(-1)) && !/Ruth 1:18/.test(net.prompts.at(-1)) && /careful commentary/.test(net.prompts.at(-1)), 'a study reads the passage and commentary from the library');
 await open(`#/study/${study.study_id}`, '.note.ai');
 ok(/3 from your offline library/.test(await page.textContent('.note.ai .extra summary')), 'the note says how many sources were your saved copies');
+net.down = false;
+
+console.log('Sources that came later');
+net.down = false;
+await page.evaluate(async () => {          // as if this download was set up before they existed
+  const { db } = await import('/core/local/store.js');
+  for (const p of db.all('offline_packs')) { const { known, ...options } = p.options; db.update('offline_packs', p.id, { options }); }
+});
+d = await call(`return api.get('api/offline');`);
+ok(d.new_sources.length === 9 && d.new_sources.some((n) => /Adam Clarke/.test(n)), `they are offered for books you already saved (${d.new_sources.length})`);
+await fast();
+await call(`await api.put('api/settings', { sources: (await api.get('api/settings')).values.sources.map((s) => ({ ...s, enabled: s.enabled && !/^fub_(?!clarke|kd)/.test(s.id) })) }); await api.post('api/offline/new-sources', { add: true });`);
+d = await settled();
+ok(d.packs[0].done === 16 && d.packs[0].missing === 4 && !d.new_sources.length, `added to it (${d.packs[0].done} pages, ${d.packs[0].missing} not there)`);
+ruth = d.packs[0];
+net.down = true;
+await call(`return (await api.runJob('passage_study', { passages: 'Ruth 1:16-17' })).result;`);
+ok(/Clarke on verse 16/.test(net.prompts.at(-1)) && !/Clarke on verse 18/.test(net.prompts.at(-1)), 'a study gets the notes on its own verses, offline');
+await open('#/source?url=' + encodeURIComponent('https://bible.helloao.org/api/c/adam-clarke/RUT/1.json') + '&name=Clarke&ref=Ruth%201:16', '.source-page h3');
+ok(await page.locator('.source-page h3').count() === 22, 'and its page opens in Tolle');
+await shot('10-source');
 net.down = false;
 
 console.log('Changes need your say');
@@ -176,6 +201,109 @@ await open('#/offline?tab=history', '.list-item');
 ok(/Edited by you[\s\S]*Went back[\s\S]*Kept your copy[\s\S]*Used the online text/.test(await page.textContent('.list')), 'the history lists every decision');
 await shot('07-history');
 
+console.log('Moving the library');
+const moved = await page.evaluate(async () => {
+  const [T, O, api] = await Promise.all(['/features/offline/transfer.js', '/core/local/offline.js', '/core/api.js'].map((m) => import(m)));
+  const before = await api.get('api/offline');
+  const parts = [];
+  const n = await T.save('correct horse', async (t) => { parts.push(t); });
+  const file = new Blob(parts);
+  const wrong = await T.load('wrong password', file).catch((e) => e.message);
+  const again = await T.load('correct horse', file);
+  for (const p of before.packs) await api.del(`api/offline/packs/${p.id}`);
+  const gone = (await api.get('api/offline')).packs.length;
+  const r = await T.load('correct horse', file);
+  const after = await api.get('api/offline');
+  const it = O.itemByUrl('https://bible-api.com/Ruth%201?translation=web');
+  return { n, wrong, again, gone, r, same: after.packs[0].done === before.packs[0].done && after.pending === before.pending && after.packs[0].status === 'ready',
+    text: (await api.get(`api/offline/items/${it.id}`)), plain: /first text|SECOND/.test(parts.join('')) };
+});
+ok(/Wrong password/.test(moved.wrong) && !moved.plain, 'the file is encrypted');
+ok(moved.again.added === 0 && moved.again.kept === moved.n, 'loading it where the pages already are changes nothing');
+ok(moved.gone === 0 && moved.r.added === moved.n && moved.same, `a new install gets all ${moved.n} pages, ready to use, with waiting changes`);
+ok(/own words/.test(moved.text.text) && moved.text.versions.filter((v) => v.state === 'previous').length >= 2, 'with your edits and their history');
+
+ruth = (await call(`return (await api.get('api/offline')).packs;`))[0];
+
+console.log('Your own files');
+net.down = true;
+const words = 'Naomi said to her daughters. '.repeat(30);
+const own = await page.evaluate(async (fill) => {
+  const api = await import('/core/api.js');
+  const fd = new FormData();
+  fd.append('files', new File([`${fill}\nRuth 1:16 is my grandfather’s favourite verse.\n${fill}\nNotes on Mark 4 as well.\n${fill}`], 'Family notes.txt', { type: 'text/plain' }));
+  fd.append('files', new File([new Uint8Array([1, 2, 3])], 'Scan.pdf', { type: 'application/pdf' }));
+  fd.append('groups', 'Family notes'); fd.append('groups', 'Scan');
+  await api.post('api/notes/upload', fd);
+  const files = await api.get('api/files');
+  return { files, back: await (await api.fileBlob(files.find((f) => f.readable).id)).text() };
+}, words);
+ok(own.files.length === 2 && own.files.find((f) => f.filename === 'Scan.pdf').readable === false && own.files.find((f) => f.filename === 'Family notes.txt').readable, 'files are listed, and one without readable text says so');
+ok(own.back.includes('favourite verse') && own.back.startsWith('Naomi'), 'and can be exported exactly as they were');
+const withMine = (await call(`const r = (await api.runJob('passage_study', { passages: 'Ruth 1:16-17' })).result; return (await api.get('api/studies/' + r.study_id)).entries[0].meta.sources;`));
+ok(/SOURCE: Family notes\.txt — Ruth 1:16-17\nThe user's own file/.test(net.prompts.at(-1)) && /favourite verse/.test(net.prompts.at(-1)), 'a study uses the part of your file about its passage');
+ok(withMine.some((s) => s.origin === 'mine' && s.url.startsWith('#/study/')), 'and the note lists it');
+await call(`await api.put('api/settings', { 'sources.mine': false }); await api.runJob('passage_study', { passages: 'Ruth 1:16-17' });`);
+ok(!/favourite verse/.test(net.prompts.at(-1)), 'unless you turned that off');
+await call(`await api.put('api/settings', { 'sources.mine': true });`);
+await open('#/offline?tab=add', '.off-tile');
+await page.click('button:has-text("Your files")');
+await page.waitForSelector('.list-item:has-text("Family notes.txt")');
+ok(await page.locator('.list-item button:has-text("Export")').count() === 2, 'they have their own list in the library');
+await shot('11-your-files');
+net.down = false;
+
+console.log('The copy you can open without Tolle');
+const folder = await page.evaluate(async () => {
+  const [F, api, { db }] = await Promise.all(['/features/offline/folder.js', '/core/api.js', '/core/local/store.js'].map((m) => import(m)));
+  const disk = { 'Tolle/Read me.html': 'from an earlier install' };
+  const gone = [];
+  let writes = 0;
+  const fs = {
+    writeFile: async ({ path, data }) => { if (path.startsWith('Tolle/')) throw new Error('EACCES'); writes += 1; disk[path] = data; },
+    appendFile: async ({ path, data }) => { disk[path] += data; },
+    deleteFile: async ({ path }) => { gone.push(path); delete disk[path]; }, rmdir: async () => {},
+  };
+  const off = await F.sync();
+  await api.put('api/settings', { 'offline.folder': true });
+  window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { Filesystem: fs } };
+  const first = await F.sync();
+  const before = writes;
+  const second = await F.sync();
+  const quiet = writes === before;
+  const st = db.all('studies').at(-1);
+  await api.patch(`api/studies/${st.id}`, { title: 'Renamed: a/b?' });
+  const third = await F.sync();
+  const kept = { ...disk };
+  await F.clear();
+  delete window.Capacitor;
+  await api.put('api/settings', { 'offline.folder': false });
+  return { off, first, second, quiet, third, kept, gone, left: Object.keys(disk) };
+});
+const paths = Object.keys(folder.kept);
+ok(folder.off === null && folder.first.written > 3 && paths.every((p) => p.startsWith('Tolle')) && folder.kept['Tolle/Read me.html'] === 'from an earlier install', `it is written beside one from an earlier install (${folder.first.written} files)`);
+ok(paths.some((p) => /^Tolle 2\/Library\/Ruth\/.*Clarke.*\.html$/.test(p) && /<h3>Verse 16<\/h3>/.test(folder.kept[p])) && /In my own words/.test(JSON.stringify(folder.kept)), 'as web pages, by book and source');
+ok(paths.includes('Tolle 2/Contents.html') && /Clarke/.test(folder.kept['Tolle 2/Contents.html']), 'with a list of everything in it');
+ok(folder.quiet && folder.second.written === 0, 'only what changed is written again');
+ok(folder.third.written === 1 && folder.third.removed === 1 && paths.some((p) => /Notes\/Renamed a b/.test(p)), 'a renamed note replaces its old copy');
+ok(folder.left.length === 1, 'and it can be removed');
+
+console.log('In the background');
+const bg = await page.evaluate(async () => {
+  const calls = [];
+  const P = { start: async (o) => { calls.push(o.text); }, stop: async () => { calls.push('stop'); }, sleep: async () => { calls.push('sleep'); } };
+  window.Capacitor = { isNativePlatform: () => true, Plugins: { TolleBackground: P } };
+  const b = await import('/core/background.js');
+  b.hold('offline', 'Saving John');
+  await b.sleep(50);
+  b.hold('tasks', 'Passage study');
+  await new Promise((r) => { setTimeout(r, 2200); });
+  b.release('offline'); b.release('tasks');
+  delete window.Capacitor;
+  return calls;
+});
+ok(JSON.stringify(bg) === JSON.stringify(['Saving John', 'sleep', 'Saving John · Passage study', 'Passage study', 'stop']), `the phone is told to keep going, and when to stop (${bg.join(' | ')})`);
+
 console.log('Whole Bibles and what you study often');
 net.asked = [];
 await call(`await api.post('api/offline/packs', { kind: 'bible', key: 'web' });`);
@@ -189,7 +317,7 @@ await shot('08-suggestion');
 await page.evaluate(async () => { const api = await import('/core/api.js'); await api.put('api/settings', { 'offline.auto': 'auto' }); (await import('/features/offline/local.js')).housekeeping(); });
 d = await call(`return api.get('api/offline');`);
 const mark = d.packs.find((p) => p.key === 'Mark');
-ok(mark?.auto && mark.options.sources.length === 8, '“save them for me”: it’s downloaded without asking');
+ok(mark?.auto && mark.options.sources.length >= 5 && mark.options.sources.includes('fub_clarke'), '“save them for me”: it’s downloaded without asking');
 await call(`await api.patch('api/offline/packs/' + a, { action: 'pause' });`, mark.id);
 await page.waitForTimeout(300);
 const paused = await call(`return (await api.get('api/offline')).packs.find((p) => p.key === 'Mark');`);
@@ -214,6 +342,7 @@ await page.waitForTimeout(300);
 const left = await page.evaluate(() => new Promise((res) => { const r = indexedDB.open('tolle-device'); r.onsuccess = () => { const k = r.result.transaction('blobs').objectStore('blobs').getAllKeys(); k.onsuccess = () => res(k.result.filter((n) => n.startsWith('offline/')).length); }; }));
 ok(left === 0, `removing everything leaves no files behind (${left})`);
 await open('#/offline?tab=prefs', '.card');
+ok(await page.locator('button:has-text("Save a copy")').count() === 1 && await page.locator('button:has-text("Load a copy")').count() === 1, 'the library can be saved to a file and loaded');
 await shot('09-preferences');
 ok(!errors.length, `no script errors${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);
 

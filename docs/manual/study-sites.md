@@ -23,14 +23,22 @@ Then it shares out the space so **every kind is represented**: when there isn't 
 | Source | What it adds | Looks up |
 |---|---|---|
 | bible-api.com | the Bible text in your translation | the passage |
-| StudyLight – commentaries | ~40 commentators on the verse, from Calvin to Constable, including word studies and The Biblical Illustrator | the first verse |
+| StudyLight – commentaries | ~40 commentators on the verse, from Calvin to Constable. StudyLight currently refuses requests from apps like Tolle, so expect this one to be unavailable | the first verse |
 | Bible Hub – commentaries | Ellicott, MacLaren, the Pulpit Commentary, Cambridge, Spurgeon's *Treasury of David*, Keil & Delitzsch… | the first verse |
 | Catena Bible – Church Fathers | the early Church on the verse. Only some verses have the Fathers on the page, and others are skipped quietly | the first verse |
-| Bible Hub – interlinear | each Greek or Hebrew word with its transliteration, Strong's number, meaning and grammar | the first verse |
+| Bible Hub – interlinear (off to begin with) | each Greek or Hebrew word with its transliteration, Strong's number, meaning and grammar | the first verse |
 | BibleStudyTools – Matthew Henry Complete | the full Matthew Henry commentary | the chapter |
 | Enduring Word – David Guzik | modern pastoral commentary | the chapter |
 | BibleProject | an overview of the book | the book |
 | Easton's Bible Dictionary | the dictionary entry for a topic word (e.g. *love*, *grace*), used for insights, focus words and study-plan themes | a topic word |
+| Smith's Bible Dictionary, Torrey's Topical Textbook | another dictionary, and lists of verses by topic | a topic word |
+| Jamieson, Fausset & Brown; John Gill; Adam Clarke; John Calvin; Keil & Delitzsch (Old Testament) | whole commentaries, a chapter at a time; a study gets the notes on its own verses | the chapter |
+| Tyndale Open Study Notes | modern study notes | the chapter |
+| Cross references | the passages that readers most often connect with each verse | the chapter |
+| Original words | every Greek or Hebrew word of the verse, with its Strong's number, meaning and grammar | the chapter |
+| People, places and events | who and where the chapter is about | the chapter |
+
+The commentaries, cross references, original words and people come from the [Free Use Bible API](https://bible.helloao.org) by AO Lab, which is made for apps to use and allows downloading. Credits: Tyndale Open Study Notes and Theographic Bible Metadata (CC BY-SA 4.0), cross references from OpenBible.info (CC BY 4.0), Berean Standard Bible interlinear (public domain).
 
 People who used an earlier version get the new sources added automatically. Any changes you made are kept, and a source you deleted stays deleted. **Add back built-in sources** restores any you removed.
 
@@ -57,8 +65,6 @@ Websites change their layouts. If a source shows ✗ in a note, open **Settings 
 
 **+ Add source**: any site with one page per verse, chapter or topic word works. Choose what it **looks up** (the passage, the first verse, the chapter, the book or a topic word) and what **kind** of source it is. Examples:
 
-- a single StudyLight commentary, such as Matthew Henry: `https://www.studylight.org/commentaries/eng/mhm/{book_slug}-{chapter}.html`
-- the International Standard Bible Encyclopedia for a topic: `https://www.studylight.org/encyclopedias/eng/isb/{topic_letter}/{topic_slug}.html`
 - GotQuestions or your church's own study pages
 
 Pages that need JavaScript to show their text won't work.

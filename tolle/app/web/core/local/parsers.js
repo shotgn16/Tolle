@@ -143,6 +143,28 @@ export function interlinear(text) {
   return out.length < 2 ? [] : [{ label: 'Original-language words', group: 'language', text: out.join('\n') }];
 }
 
+// ---------------------------------------------------------------- pages of verse-by-verse notes
+// Blocks start with the verse: "[16] For God so loved…" ([0] is the introduction). See source_parsers.py.
+export const BY_VERSE = new Set(['verses', 'verses_exact']);
+
+export function onlyVerses(text, ref, exact = false) {
+  let blocks = [];
+  for (const ln of lines(text)) {
+    const m = ln.match(/^\[(\d+)\] /);
+    if (m) blocks.push([parseInt(m[1], 10), [ln.slice(m[0].length)]]);
+    else if (blocks.length) blocks[blocks.length - 1][1].push(ln);
+  }
+  const first = ref?.verse_start;
+  if (first) {
+    const last = ref.verse_end || first;
+    const before = blocks.filter(([n]) => n > 0 && n < first);
+    blocks = blocks.filter(([n]) => n >= first && n <= last);
+    // A note often covers the verses after it.
+    if (before.length && !exact && !blocks.some(([n]) => n === first)) blocks.unshift(before[before.length - 1]);
+  }
+  return blocks.map(([n, body]) => `${n ? `Verse ${n}: ` : 'Introduction: '}${body.join('\n')}`).join('\n');
+}
+
 export const PARSERS = { studylight, biblehub, catena, interlinear };
 
 // ---------------------------------------------------------------- sharing out the space

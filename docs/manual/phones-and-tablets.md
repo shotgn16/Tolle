@@ -57,6 +57,7 @@ Good to know:
 - Passage studies, insights and note comparisons still read the study sites (StudyLight, Bible Study Tools, BibleProject…) and the Bible text over the internet. Pages you have read before are kept, so they still work offline; see [what works with no internet](ai.md#what-works-with-no-internet). Your own notes never leave the phone, except when you send them to an AI that isn't on the device.
 - Your studies, uploads, reflections, reading history, settings and API keys are **encrypted** on the device.
 - **Make backups.** Your studies only exist on this phone. In **Settings → Account → Back up and restore**, choose a password and tap **Make a backup**, then save the file somewhere safe (Files, iCloud Drive, Google Drive). To move to a new phone, install Tolle, choose *On this device only*, and tap **Restore a backup**.
+- **AI tasks and downloads carry on in the background** on Android, with a small notification, until they're done or you swipe Tolle away. iPhones and iPads pause an app about half a minute after you leave it. You get a notification when a study is ready.
 - The daily reading reminder is a phone notification, so it arrives even when Tolle is closed. Turn it on in **Settings → Reading**.
 - To start using a server later: **Settings → Account → Connect to a server**. What's on the phone stays there – back it up first if you want to keep it.
 

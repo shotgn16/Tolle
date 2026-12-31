@@ -2,7 +2,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <!-- LiteRT-LM is only started on phones that can run it (see LocalAIPlugin.supported). -->
     <uses-sdk tools:overrideLibrary="com.google.ai.edge.litertlm" />
+    <!-- Downloads and AI tasks carry on while Tolle is minimised (see BackgroundService). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <application>
+        <service
+            android:name="io.github.shotgn16.tolle.localai.BackgroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync"
+            android:stopWithTask="true" />
         <!-- Phone makers' graphics drivers, used by LiteRT-LM when present. -->
         <uses-native-library android:name="libOpenCL.so" android:required="false" />
         <uses-native-library android:name="libOpenCL-pixel.so" android:required="false" />

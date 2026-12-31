@@ -1,0 +1,109 @@
+// The real Android app on an emulator: do downloads carry on when Tolle is minimised, with the screen off, and stop
+// when it is swiped away? It downloads John from the Free Use Bible API, so it also checks those pages still have the
+// form Tolle expects. Run by .github/workflows/android-emulator.yaml before emulator.mjs.
+//
+//   node tests/device/background.mjs [screenshot-dir]
+import { createRequire } from 'node:module';
+import { execSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+
+const require = createRequire(import.meta.url);
+const { _android } = require('playwright');
+const APP = 'io.github.shotgn16.tolle';
+const SHOTS = process.argv[2];
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let failures = 0;
+const ok = (cond, msg) => { console.log(`${cond ? '  ✓' : '  ✗'} ${msg}`); if (!cond) failures += 1; };
+const adb = (cmd) => { try { return execSync(`adb ${cmd}`, { encoding: 'utf8' }); } catch (e) { return `${e.stdout || ''}${e.stderr || ''}`; } };
+const working = () => /BackgroundService/.test(adb(`shell dumpsys activity services ${APP}`));
+
+adb(`shell pm grant ${APP} android.permission.POST_NOTIFICATIONS`);
+const [device] = await _android.devices();
+device.setDefaultTimeout(120000);
+const page = await (await device.webView({ pkg: APP }, { timeout: 120000 })).page();
+const shot = async (n) => { if (SHOTS) writeFileSync(`${SHOTS}/${n}.png`, await device.screenshot()); };
+await page.waitForSelector('.choices', { timeout: 60000 });
+await page.evaluate(() => [...document.querySelectorAll('a, button')].find((e) => e.textContent.includes('On this device only')).click());
+await page.waitForSelector('.welcome-ai', { timeout: 60000 });
+const state = () => page.evaluate(async () => { const p = (await (await import('/core/api.js')).get('api/offline')).packs[0]; return { status: p.status, done: p.done, missing: p.missing, message: p.message }; });
+
+console.log('Minimised');
+await page.evaluate(async () => {
+  const api = await import('/core/api.js');
+  await api.post('api/offline/packs', { kind: 'book', key: 'John', sources: ['fub_jfb', 'fub_gill', 'fub_clarke', 'fub_calvin', 'fub_tyndale', 'fub_mh', 'fub_xref', 'fub_words', 'fub_people'], translations: [] });
+});
+await sleep(6000);
+ok(working(), 'the service that keeps Tolle going has started');
+ok(/Tolle is working/.test(adb('shell dumpsys notification --noredact')), 'its notification shows');
+const a = await state();
+adb('shell input keyevent KEYCODE_HOME');
+await sleep(1500);
+adb('shell cmd statusbar expand-notifications');
+await sleep(2000);
+await shot('0-notification');
+adb('shell cmd statusbar collapse');
+adb('shell input keyevent KEYCODE_SLEEP');
+await sleep(40000);
+const b = await state();
+console.log('   ', JSON.stringify(a), JSON.stringify(b));
+ok(b.done - a.done >= 30 || b.status === 'ready', `pages kept coming with the screen off (${a.done} → ${b.done} in 40 s)`);
+adb('shell input keyevent KEYCODE_WAKEUP');
+adb('shell wm dismiss-keyguard');
+
+console.log('What was downloaded');
+const got = await page.evaluate(async () => {
+  const api = await import('/core/api.js');
+  const p = (await api.get('api/offline')).packs[0];
+  const out = {};
+  for (const i of (await api.get(`api/offline/packs/${p.id}`)).items) {
+    const k = i.url.split('/').at(-3);
+    out[k] ||= { ok: 0, missing: 0 };
+    if (i.ok) { out[k].ok += 1; out[k].text ||= (await api.get(`api/offline/items/${i.id}`)).text.slice(0, 160); } else out[k].missing += 1;
+  }
+  return out;
+});
+for (const [k, v] of Object.entries(got)) console.log(`    ${k}: ${v.ok} saved, ${v.missing} not there · ${(v.text || '').replace(/\s+/g, ' ')}`);
+ok(Object.values(got).filter((v) => v.ok).length >= 6, 'the Free Use Bible API pages are read');
+
+console.log('Files on the phone');
+const folder = await page.evaluate(async () => {
+  const api = await import('/core/api.js');
+  const F = await import('/features/offline/folder.js');
+  await api.post('api/studies', { kind: 'notes', title: 'A note to keep', content: 'Kept outside Tolle too.' });
+  await api.put('api/settings', { 'offline.folder': true });
+  try { return await F.sync(); } catch (e) { return { error: e.message }; }
+});
+const listed = adb('shell find /sdcard/Documents/Tolle -type f');
+console.log('   ', JSON.stringify(folder), `\n${listed}`);
+ok(/Notes\/A note to keep/.test(listed) && /Library\/John\//.test(listed) && /Contents\.html/.test(listed), 'the readable copy is in Documents/Tolle');
+ok(/Kept outside Tolle too/.test(adb('shell "cat /sdcard/Documents/Tolle/Notes/*.html"')), 'and can be read by other apps');
+await page.evaluate(async () => (await import('/core/local/store.js')).flush());
+const inside = adb(`shell run-as ${APP} ls files/tolle`);
+ok(/studies\.json/.test(inside) && !/\.new/.test(inside), `Tolle’s own files are saved and swapped cleanly (${inside.split(/\s+/).filter(Boolean).length} files)`);
+ok(!/Kept outside/.test(adb(`shell run-as ${APP} cat files/tolle/entries.json`)), 'and are encrypted');
+
+console.log('Swiped away');
+await page.evaluate(async () => { await (await import('/core/api.js')).post('api/offline/packs', { kind: 'book', key: 'Psalms', sources: ['fub_xref', 'fub_clarke'], translations: [] }); });
+adb(`shell am start -n ${APP}/.MainActivity`);
+await sleep(5000);
+ok(working(), 'working again');
+const task = (adb('shell dumpsys activity recents').match(new RegExp(`Task\\{[^}]*?#(\\d+)[^}]*${APP.replaceAll('.', '\\.')}`)) || [])[1];
+adb('shell input keyevent KEYCODE_APP_SWITCH');
+await sleep(3000);
+const [w, h] = (adb('shell wm size').match(/(\d+)x(\d+)/) || [0, 1080, 1920]).slice(1).map(Number);
+adb(`shell input swipe ${w / 2} ${Math.round(h * 0.5)} ${w / 2} 10 150`);
+await sleep(4000);
+await shot('0-swiped-away');
+if (working()) { console.log(`    (the swipe missed; removing task ${task} directly)`); console.log(adb(`shell am stack remove ${task}`)); await sleep(4000); }
+ok(!working(), 'the service stops');
+ok(!/Tolle is working/.test(adb('shell dumpsys notification --noredact').split('Notification List')[1]?.split('mArchive')[0] || ''), 'and its notification goes');
+console.log('Opened again');
+adb(`shell am start -n ${APP}/.MainActivity`);
+await sleep(6000);
+const back = await (await device.webView({ pkg: APP }, { timeout: 120000 })).page();
+await back.waitForSelector('.page-head', { timeout: 60000 });
+const after = await back.evaluate(async () => { const api = await import('/core/api.js'); const d = await api.get('api/offline'); return { packs: d.packs.map((p) => `${p.key} ${p.done}/${p.total}`), notes: (await api.get('api/studies')).map((s) => s.title) }; });
+ok(after.packs.length === 2 && after.notes.includes('A note to keep'), `everything is still there (${after.packs.join(', ')})`);
+console.log(failures ? `\n${failures} check(s) failed` : '\nAll background checks passed');
+process.exit(failures ? 1 : 0);

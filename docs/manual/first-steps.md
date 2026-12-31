@@ -23,7 +23,7 @@ Open **Settings → AI**:
 
 ## 3. Check the study sites
 
-**Settings → Sources** lists the sites Tolle reads for each passage: the Bible text, StudyLight's and Bible Hub's commentaries, the Church Fathers, the Greek and Hebrew, Matthew Henry, Enduring Word, BibleProject and Easton's Bible Dictionary. Press **Test** next to each with a reference such as `John 3:16`. A ✓ means it works. If a site has changed its layout, edit its address there ([how](study-sites.md)).
+**Settings → Sources** lists the sites Tolle reads for each passage: the Bible text, StudyLight's and Bible Hub's commentaries, the Church Fathers, the Greek and Hebrew, Matthew Henry, Enduring Word, BibleProject, classic commentaries, cross references and Bible dictionaries. Press **Test** next to each with a reference such as `John 3:16`. A ✓ means it works. If a site has changed its layout, edit its address there ([how](study-sites.md)).
 
 ## 4. Turn on notifications
 
@@ -31,7 +31,8 @@ Open **Settings → AI**:
 
 1. Click **Allow notifications on this device** on each computer, phone or tablet you use.
 2. Use the **Notify** switch on each device to choose which ones get reminders.
-3. On the **Reading** tab, turn on the **reading reminder** and set a time and a daily goal.
+3. **Tell me when an AI task finishes** is on: you get a notification if you're not looking at Tolle when a study is ready.
+4. On the **Reading** tab, turn on the **reading reminder** and set a time and a daily goal.
 
 ## 5. Connect your phone (optional)
 

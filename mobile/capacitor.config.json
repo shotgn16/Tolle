@@ -10,6 +10,7 @@
   },
   "plugins": {
     "LocalNotifications": {
+      "smallIcon": "ic_stat_tolle",
       "iconColor": "#0F766E"
     }
   }

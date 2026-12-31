@@ -40,7 +40,7 @@ def ha_notify_services(user_id: int) -> list[str]:
     return []
 
 
-def _send_ha(user_id: int, title: str, body: str, action: str | None) -> list[str]:
+def send_ha(user_id: int, title: str, body: str, action: str | None) -> list[str]:
     conf = ha_connection(user_id)
     services = settings.get(user_id, "notify.ha_services") or []
     if not conf or not services:
@@ -72,7 +72,7 @@ def send(user_id: int, title: str, body: str, action: str | None = None,
     for t in targets:
         db.ex("INSERT INTO notifications(user_id,device_id,title_enc,body_enc,action,created_at) VALUES(?,?,?,?,?,?)",
               (user_id, t, enc(title), enc(body), action, now))
-    return [] if device_id else _send_ha(user_id, title, body, action)
+    return [] if device_id else send_ha(user_id, title, body, action)
 
 
 def pending(user_id: int, device_id: str | None) -> list[dict]:

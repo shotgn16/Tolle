@@ -20,7 +20,7 @@ import { AIError, listModels, ONDEVICE_MODELS, PROVIDERS } from './ai.js';
 import { booksPayload, parseRefs } from './bible.js';
 import * as jobs from './jobs.js';
 import * as settings from './settings.js';
-import { gather, preview } from './sources.js';
+import { FREE_USE, gather, preview, readPage } from './sources.js';
 import { exportAll, flush, fromB64, importAll, init as initStore, toB64 } from './store.js';
 
 const routes = [];
@@ -102,8 +102,15 @@ function coreRoutes() {
     const ref = body.ref || (topic ? 'love' : 'John 3:16');
     const refs = topic ? [] : parseRefs(ref);
     if (!topic && !refs.length) throw new ApiError(400, 'Enter a valid reference.');
-    const res = await gather(refs.slice(0, 1), [src], settings.get('bible.translation'), 12000, () => {}, [ref]);
+    const res = await gather(refs.slice(0, 1), [src], settings.get('bible.translation'), 12000, () => {}, [ref], { own: false });
     return res.map((x) => ({ url: x.url, ok: x.ok, preview: preview(x) }));
+  });
+
+  r('GET', 'sources/page', async ({ query }) => {
+    if (!(query.url || '').startsWith(`https://${FREE_USE}/api/`)) throw new ApiError(400, 'Only pages of the Free Use Bible API can be shown here.');
+    const got = await readPage(query.url);
+    if (!got.ok) throw new ApiError(404, "This page isn't available right now.");
+    return { text: got.text, origin: got.origin, at: got.at };
   });
 
   // Backups: everything on the device, encrypted with a password the user chooses.
@@ -154,7 +161,7 @@ async function unpackBackup(text, password) {
 // ---------------------------------------------------------------- start-up
 const COLLECTIONS = ['jobs', 'settings', 'instructions', 'features', 'studies', 'entries', 'files', 'source_cache',
   'calling_sessions', 'calling_messages', 'chat_threads', 'chat_messages', 'reading_sessions', 'app_sessions',
-  'offline_packs', 'offline_items', 'offline_versions', 'offline_log'];
+  'offline_packs', 'offline_items', 'offline_versions', 'offline_log', 'folder'];
 
 export function start(featureDefs) {
   if (!ready) {

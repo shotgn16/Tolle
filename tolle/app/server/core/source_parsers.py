@@ -187,6 +187,33 @@ def interlinear(text: str) -> list[dict]:
     return [{"label": "Original-language words", "group": "language", "text": "\n".join(words)}]
 
 
+# ---------------------------------------------------------------- pages of verse-by-verse notes
+# The Free Use Bible API answers with a whole chapter. Tolle keeps it as blocks that start with the verse:
+# "[16] For God so loved…" ([0] is the introduction), and uses only the blocks a passage needs.
+#   verses        commentaries: a note often covers the verses after it, so the last one before the passage counts too
+#   verses_exact  cross references, original words: only the verses themselves
+BY_VERSE = {"verses", "verses_exact"}
+_BLOCK = re.compile(r"^\[(\d+)\] ")
+
+
+def only_verses(text: str, ref: dict | None, exact: bool = False) -> str:
+    blocks: list[tuple[int, list[str]]] = []
+    for ln in _lines(text):
+        m = _BLOCK.match(ln)
+        if m:
+            blocks.append((int(m.group(1)), [ln[m.end():]]))
+        elif blocks:
+            blocks[-1][1].append(ln)
+    first = (ref or {}).get("verse_start")
+    if first:
+        last = ref.get("verse_end") or first
+        before = [b for b in blocks if 0 < b[0] < first]
+        blocks = [b for b in blocks if first <= b[0] <= last]
+        if before and not exact and not any(b[0] == first for b in blocks):
+            blocks.insert(0, before[-1])
+    return "\n".join((f"Verse {n}: " if n else "Introduction: ") + "\n".join(body) for n, body in blocks)
+
+
 PARSERS = {"studylight": studylight, "biblehub": biblehub, "catena": catena, "interlinear": interlinear}
 
 
