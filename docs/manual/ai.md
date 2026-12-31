@@ -95,7 +95,7 @@ Some of Google's models (marked *needs a free Hugging Face account*) ask you to 
 - **Run on** – graphics chip or processor. If a model closes Tolle or writes nonsense, choose **Processor only**.
 - **Processor cores** – leave on automatic unless you like experimenting.
 
-Keep Tolle on the screen while it writes; the screen stays on by itself. iPhones pause AI work when you switch to another app.
+On Android it keeps writing when you switch to another app or turn the screen off. On an iPhone or iPad, keep Tolle on the screen while it writes: iOS pauses it about half a minute after you leave. The screen stays on by itself.
 
 ### Models inside PocketPal or AI Edge Gallery
 
