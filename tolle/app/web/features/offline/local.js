@@ -1,7 +1,7 @@
 // The offline library on this device (mirrors server/features/offline: catalogue.py, worker.py, __init__.py).
 // Downloads run while the app is open, one page at a time per site with a pause in between, and pick up
 // where they left off the next time you open it.
-import { hold, release, sleep } from '../../core/background.js';
+import { hold, onScreen, release, sleep } from '../../core/background.js';
 import { BOOKS, BOOK_BY_NAME, normaliseBook, templateVars } from '../../core/local/bible.js';
 import { request } from '../../core/local/http.js';
 import * as O from '../../core/local/offline.js';
@@ -327,7 +327,7 @@ async function download(p) {
   if (unreachable(trouble)) { O.setPack(p.id, { skipped }); wait(p, explain(trouble)); return; }
   O.setPack(p.id, { status: 'ready', skipped, message: explain(trouble), checked_at: O.now() });
   copyToFolder();
-  if (document.visibilityState !== 'visible' && settings.get('notify.tasks')) engine.notify(`${O.title(p)} is saved`, 'You can read and study it without a connection.', '#/offline');
+  if (!onScreen() && settings.get('notify.tasks')) engine.notify(`${O.title(p)} is saved`, 'You can read and study it without a connection.', '#/offline');
 }
 
 async function bibleFile(translation, etag = '') {

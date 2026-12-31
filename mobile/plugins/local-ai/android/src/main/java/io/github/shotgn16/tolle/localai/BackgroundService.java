@@ -22,7 +22,28 @@ public class BackgroundService extends Service {
 
     private static final int ID = 7100;
     private static final String CHANNEL = "tolle_work";
+    private static volatile BackgroundService running;
     private PowerManager.WakeLock awake;
+
+    static boolean active() {
+        return running != null;
+    }
+
+    static void end(Context c) {
+        running = null;                       // at once, so that nothing talks to a service on its way out
+        c.stopService(new Intent(c, BackgroundService.class));
+    }
+
+    /**
+     * Change the words of the notification. False when it isn't showing, so it has to be started first.
+     * Starting the service again would do the same, but Android refuses that ten seconds after you leave Tolle.
+     */
+    static boolean say(String text) {
+        BackgroundService s = running;
+        if (s == null) return false;
+        s.getSystemService(NotificationManager.class).notify(ID, s.notification(text));
+        return true;
+    }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
@@ -34,6 +55,7 @@ public class BackgroundService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        running = this;
         if (awake == null) {
             awake = ((PowerManager) getSystemService(Context.POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "tolle:work");
             awake.setReferenceCounted(false);
@@ -73,11 +95,13 @@ public class BackgroundService extends Service {
     /** Android 15 and later: the daily limit is reached. The service has to stop within seconds. */
     @Override
     public void onTimeout(int startId, int type) {
+        running = null;
         stopSelf();
     }
 
     @Override
     public void onDestroy() {
+        running = null;
         if (awake != null && awake.isHeld()) awake.release();
         super.onDestroy();
     }

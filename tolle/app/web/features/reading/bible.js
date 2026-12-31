@@ -1,3 +1,4 @@
+import { onScreen } from '../../core/background.js';
 import { icon } from '../../core/icons.js';
 import { get, post, LS, mode } from '../../core/api.js';
 import { activeFeatures } from '../../core/registry.js';
@@ -49,13 +50,13 @@ export async function render(view, query) {
     seconds = 0;
     try { readingId = (await post('api/tracker/reading/start', { book, chapter })).id; } catch { readingId = null; }
     tick = setInterval(() => {
-      if (document.visibilityState === 'visible') {
+      if (onScreen()) {
         seconds += 1;
         timerText.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
       }
     }, 1000);
     beatTimer = setInterval(async () => {
-      if (document.visibilityState !== 'visible' || !readingId) return;
+      if (!onScreen() || !readingId) return;
       try { readingId = (await post('api/tracker/reading/beat', { id: readingId })).id; } catch { /* offline */ }
     }, 30000);
   }

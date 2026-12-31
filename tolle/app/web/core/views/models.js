@@ -1,4 +1,5 @@
 // "AI models" – choose, download, import, try and remove the models that run on this device (#/models).
+import { onScreen } from '../background.js';
 import { icon } from '../icons.js';
 import { mode } from '../api.js';
 import { CATALOGUE } from '../models-catalogue.js';
@@ -210,7 +211,7 @@ async function phoneScreen(root) {
 
   drawSuggested();
   await refresh();
-  const timer = setInterval(() => { if (document.visibilityState === 'visible' && mine.some((m) => !['ready', 'error'].includes(m.state))) refresh(); }, 1500);
+  const timer = setInterval(() => { if (onScreen() && mine.some((m) => !['ready', 'error'].includes(m.state))) refresh(); }, 1500);
   return () => clearInterval(timer);
 }
 

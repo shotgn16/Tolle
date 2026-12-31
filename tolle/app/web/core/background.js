@@ -9,11 +9,20 @@
 const native = () => (window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins?.TolleBackground : null);
 const holds = new Map();
 let shown = '';
-let showing = null;
+let showing = false;
+
+// Whether Tolle is on the screen. On Android the page is told it's visible while work goes on in the background, because
+// it would be slowed down or frozen otherwise, so document.visibilityState can't be used for this: ask onScreen().
+let screenOn = null;
+export const onScreen = () => (screenOn ?? true) && (screenOn != null || document.visibilityState === 'visible');
+window.Capacitor?.Plugins?.TolleBackground?.addListener?.('screen', ({ on }) => {
+  if (on === onScreen() && screenOn != null) return;
+  screenOn = on;
+  document.dispatchEvent(new Event('visibilitychange'));       // whoever listens for this asks onScreen()
+});
 
 function show() {
-  clearTimeout(showing);
-  showing = null;
+  showing = false;
   const P = native();
   const text = [...holds.values()].join(' · ');
   if (!P || text === shown) return;
@@ -26,7 +35,7 @@ export function hold(key, text) {
   const first = !holds.size;
   if (holds.get(key) === text) return;
   holds.set(key, text);
-  if (first) { askOnce(); show(); } else if (!showing) showing = setTimeout(show, 2000);
+  if (first) { askOnce(); show(); } else if (!showing) { showing = true; sleep(2000).then(() => { if (showing) show(); }); }
 }
 export function release(key) { if (holds.delete(key)) show(); }
 
@@ -38,7 +47,7 @@ export function sleep(ms) {
 }
 
 // Coming back: put the notification up again if Android took it down or refused it.
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && holds.size) { shown = ''; show(); } });
+document.addEventListener('visibilitychange', () => { if (onScreen() && holds.size) { shown = ''; show(); } });
 
 // ---------------------------------------------------------------- notifications
 let asked = false;

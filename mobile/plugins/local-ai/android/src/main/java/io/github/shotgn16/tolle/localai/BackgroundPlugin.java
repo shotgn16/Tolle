@@ -4,8 +4,10 @@ import android.content.Intent;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.View;
 import android.webkit.WebView;
 import androidx.core.content.ContextCompat;
+import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -17,6 +19,43 @@ public class BackgroundPlugin extends Plugin {
 
     private final Handler clock = new Handler(Looper.getMainLooper());
 
+    private boolean away;
+
+    /**
+     * Android's web engine slows a page's timers, and can freeze the page, ten seconds after it leaves the screen.
+     * While there is work to finish, tell it the page is still showing. Android tells it otherwise now and then, so
+     * this repeats. The app itself goes by the "screen" event, see onScreen() in background.js.
+     */
+    private final Runnable keepAwake = new Runnable() {
+        @Override
+        public void run() {
+            if (!away || !BackgroundService.active()) return;
+            getBridge().getWebView().dispatchWindowVisibilityChanged(View.VISIBLE);
+            clock.postDelayed(this, 3000);
+        }
+    };
+
+    private void tellScreen(boolean on) {
+        JSObject o = new JSObject();
+        o.put("on", on);
+        notifyListeners("screen", o);
+    }
+
+    @Override
+    protected void handleOnStop() {
+        away = true;
+        tellScreen(false);
+        clock.removeCallbacks(keepAwake);
+        clock.postDelayed(keepAwake, 300);
+    }
+
+    @Override
+    protected void handleOnStart() {
+        away = false;
+        clock.removeCallbacks(keepAwake);
+        tellScreen(true);
+    }
+
     @Override
     public void load() {
         if (Build.VERSION.SDK_INT >= 26) {
@@ -27,7 +66,12 @@ public class BackgroundPlugin extends Plugin {
 
     @PluginMethod
     public void start(PluginCall call) {
-        Intent i = new Intent(getContext(), BackgroundService.class).putExtra("text", call.getString("text", ""));
+        String text = call.getString("text", "");
+        if (BackgroundService.say(text)) {
+            call.resolve();
+            return;
+        }
+        Intent i = new Intent(getContext(), BackgroundService.class).putExtra("text", text);
         try {
             ContextCompat.startForegroundService(getContext(), i);
             call.resolve();
@@ -39,7 +83,11 @@ public class BackgroundPlugin extends Plugin {
 
     @PluginMethod
     public void stop(PluginCall call) {
-        getContext().stopService(new Intent(getContext(), BackgroundService.class));
+        BackgroundService.end(getContext());
+        clock.post(() -> {
+            clock.removeCallbacks(keepAwake);
+            if (away) getBridge().getWebView().dispatchWindowVisibilityChanged(View.GONE);      // the page can rest now
+        });
         call.resolve();
     }
 
@@ -52,6 +100,6 @@ public class BackgroundPlugin extends Plugin {
     @Override
     protected void handleOnDestroy() {
         clock.removeCallbacksAndMessages(null);
-        getContext().stopService(new Intent(getContext(), BackgroundService.class));
+        BackgroundService.end(getContext());
     }
 }
