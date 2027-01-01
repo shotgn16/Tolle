@@ -4,7 +4,8 @@ set -e
 APP=io.github.shotgn16.tolle
 log() { adb logcat -d | grep -iE "tolle|freez|llama|ggml|litert|AndroidRuntime|Capacitor|ForegroundService" | tail -150; exit 1; }
 
-adb install mobile/android/app/build/outputs/apk/debug/app-debug.apk
+NEW=mobile/android/app/build/outputs/apk/debug/app-debug.apk
+if [ "$1" = startup ]; then adb install earlier.apk; else adb install $NEW; fi
 adb logcat -c
 adb shell dumpsys package com.google.android.webview | grep versionName || true
 adb shell am start -n $APP/.MainActivity
@@ -13,7 +14,7 @@ if [ "$1" = minimised ]; then
   exit 0
 fi
 if [ "$1" = startup ]; then
-  timeout 1200 node tests/device/startup.mjs || log
+  timeout 1200 node tests/device/startup.mjs $NEW || log
   exit 0
 fi
 timeout 420 node tests/device/background.mjs "$RUNNER_TEMP/shots" || log

@@ -57,17 +57,30 @@ const idb = {
   remove(name) { return this.op('readwrite', (s) => s.delete(name)); },
 };
 
+const BIG = 3 * 1024 * 1024;      // bytes sent to the phone's side at a time (a multiple of 3, so the pieces join up)
 const nativeFiles = {
   dir: 'DATA',
   path: (name) => `tolle/${name}`,
   async read(name) {
+    // Passing a large file through the bridge as text needs many times its size in memory, and Android closes an app that
+    // asks for too much. So those are read straight from the app's folder instead.
+    try {
+      const { size, uri } = await FS().stat({ path: this.path(name), directory: this.dir });
+      if (size > BIG) {
+        const r = await fetch(window.Capacitor.convertFileSrc(uri));
+        const bytes = r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
+        if (bytes?.length === Number(size)) return bytes;
+      }
+    } catch { /* the usual way, then */ }
     try {
       const r = await FS().readFile({ path: this.path(name), directory: this.dir });
       return fromB64(r.data);
     } catch { return null; }
   },
   async write(name, bytes) {
-    await FS().writeFile({ path: this.path(name), directory: this.dir, data: toB64(bytes), recursive: true });
+    const where = { path: this.path(name), directory: this.dir };
+    await FS().writeFile({ ...where, data: toB64(bytes.subarray(0, BIG)), recursive: true });
+    for (let i = BIG; i < bytes.length; i += BIG) await FS().appendFile({ ...where, data: toB64(bytes.subarray(i, i + BIG)) });
   },
   /** Write beside the old file, then swap: closing the app half-way can't damage what was there. */
   async replace(name, bytes) {

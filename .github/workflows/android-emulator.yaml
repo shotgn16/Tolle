@@ -32,6 +32,15 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: android-actions/setup-android@v4
+      - name: Build an earlier version, to update from
+        if: matrix.test == 'startup'
+        run: |
+          git fetch --depth 1 origin tag v0.9.5
+          git checkout v0.9.5 -- tolle/app/web
+          cd mobile && npm ci && npm run copy-web && npx cap sync android
+          cd android && chmod +x gradlew && ./gradlew assembleDebug -PtolleAbis=x86_64 --no-daemon
+          cd ../.. && mv mobile/android/app/build/outputs/apk/debug/app-debug.apk earlier.apk
+          git checkout HEAD -- tolle/app/web && git clean -fdq tolle/app/web
       - name: Build the app for the emulator
         working-directory: mobile
         run: |

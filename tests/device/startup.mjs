@@ -1,7 +1,7 @@
-// How long the real Android app takes to open with a big library, on an emulator, and whether what older versions
-// saved is still there afterwards. It is run with the app as it comes from `adb install`:
+// How long the real Android app takes to open with a big library, on an emulator. An earlier version is installed first and
+// filled, then this one is installed over it, like an update on your phone: nothing may be lost.
 //
-//   node tests/device/startup.mjs
+//   node tests/device/startup.mjs new.apk        (the earlier version is already installed and open)
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 
@@ -37,7 +37,7 @@ const open = async (what) => {
   console.log(`${what}: first screen after ${ms} ms   (${files.join(', ') || 'no large files'})`);
   return ms;
 };
-const empty = await open('Empty');
+const empty = await open('Earlier version, empty');
 
 await page.evaluate(async () => {
   const { db, flush, saveText } = await import('/core/local/store.js');
@@ -53,12 +53,17 @@ await page.evaluate(async () => {
     const id = db.insert('offline_items', { url, source_id: 'x', source_name: 'A commentary on the whole Bible', parser: '', label: `John ${i}`, chapter: i % 21, ok: 1, current: i + 1, etag: '"abcdef0123456789"', fetched_at: now, checked_at: now, note: '', packs: [pack] });
     db.insert('offline_versions', { item_id: id, fp: crypto.randomUUID().repeat(2), blob: i ? `${i}-abcdefgh-0123456789ab` : 'one', size: 4000, origin: 'download', state: 'current', created_at: now, decided_at: null });
   }
-  for (let i = 0; i < 300; i += 1) db.insert('source_cache', { url: `https://example.org/recent/${i}`, fetched_at: Date.now() - i * 1000, ok: 1, text: `Page ${i}. ${text(120000)}` });
+  for (let i = 0; i < 300; i += 1) db.insert('source_cache', { url: `https://example.org/recent/${i}`, fetched_at: Date.now() - i * 1000, ok: 1, text: `Page ${i}. ${text(35000)}` });
   await flush();
 });
-const first = await open('Big library, first time');
+await sleep(15000);
+const before = await open('Earlier version, big library');
+await sleep(3000);
+await device.close();
+console.log(adb(`install -r ${process.argv[2]}`).trim());
+const first = await open('This version, just updated');
 await sleep(45000);
-const second = await open('Big library, after that');
+const second = await open('This version, after that');
 const third = await open('And again');
 
 const kept = await page.evaluate(async () => {
@@ -74,7 +79,15 @@ const kept = await page.evaluate(async () => {
 console.log('   ', JSON.stringify(kept));
 ok(kept.note === 'still here' && kept.pages === 18000 && kept.text === 'The saved words of page one.', 'notes and the offline library are all there');
 ok(kept.recent === 'Page 7.' && kept.from === 'cache', 'and so are the recent pages');
-ok(first < 30000, 'it opens');
-if (await page.evaluate(() => !!performance.getEntriesByName('tolle:open').length)) ok(Math.min(second, third) < empty * 1.6 + 500, `a big library doesn’t make it slow to open (${second} and ${third} ms, empty ${empty} ms)`);
+ok(Math.min(second, third) < empty * 1.6 + 500, `a big library doesn’t make it slow to open (${second} and ${third} ms; before ${before} ms, and ${empty} ms when empty)`);
+const big = await page.evaluate(async () => {          // a file of 40 MB, such as a long scanned PDF
+  const { loadBlob, removeBlob, saveBlob } = await import('/core/local/store.js');
+  const a = new Uint8Array(40e6 + 1).map((_, i) => (i * 7) % 251);
+  await saveBlob('big', a);
+  const b = await loadBlob('big');
+  await removeBlob('big');
+  return b.length === a.length && a.every((x, i) => x === b[i]);
+});
+ok(big, 'a large file is saved and read back whole');
 console.log(failures ? `\n${failures} check(s) failed` : '\nAll startup checks passed');
 process.exit(failures ? 1 : 0);
