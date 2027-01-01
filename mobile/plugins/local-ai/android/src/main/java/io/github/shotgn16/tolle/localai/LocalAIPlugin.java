@@ -45,8 +45,8 @@ public class LocalAIPlugin extends Plugin {
 
     /**
      * A model takes gigabytes of memory. Android closes the apps that use the most when you leave them, and Tolle then has
-     * to start all over when you come back. So while Tolle is away and the model has been idle for a minute, let go of it:
-     * it's loaded again for the next answer.
+     * to start all over when you come back. So let go of the model when you leave, unless it is writing: it's loaded
+     * again for the next answer. This can't wait long, because Android freezes an app some ten seconds after you leave it.
      */
     private final Runnable letGo = new Runnable() {
         @Override
@@ -57,18 +57,18 @@ public class LocalAIPlugin extends Plugin {
                     if (away && SystemClock.elapsedRealtime() - lastUsed >= IDLE) unloadNow();
                 });
             } else {
-                clock.postDelayed(this, 15000);
+                clock.postDelayed(this, IDLE);
             }
         }
     };
 
-    private static final long IDLE = 60000;
+    private static final long IDLE = 5000;
 
     @Override
     protected void handleOnStop() {
         away = true;
         clock.removeCallbacks(letGo);
-        clock.postDelayed(letGo, 15000);
+        clock.postDelayed(letGo, IDLE);
     }
 
     @Override
@@ -236,7 +236,7 @@ public class LocalAIPlugin extends Plugin {
                 lastUsed = SystemClock.elapsedRealtime();
                 if (away) {                      // started for a task while Tolle is minimised
                     clock.removeCallbacks(letGo);
-                    clock.postDelayed(letGo, 15000);
+                    clock.postDelayed(letGo, IDLE);
                 }
                 call.resolve(out);
             } catch (Exception | LinkageError e) {

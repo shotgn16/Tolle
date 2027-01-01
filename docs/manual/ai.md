@@ -91,7 +91,7 @@ Some of Google's models (marked *needs a free Hugging Face account*) ask you to 
 
 **How models run** (at the bottom of the screen):
 
-- While you use another app, Tolle lets go of a model that has been idle for a minute, so the phone doesn't close Tolle to make room. It's loaded again for your next question, which takes a few seconds.
+- When you leave Tolle, it lets go of the model after a few seconds unless it's still writing, so the phone doesn't close Tolle to make room. It's loaded again for your next question, which takes a few seconds.
 - **Conversation memory** – how much the model can hold at once. Automatic uses 8,192 tokens on phones with 8 GB of memory or more, and 4,096 on others. More lets it read more of the study sites, but it takes longer and needs more memory.
 - **Run on** – graphics chip or processor. If a model closes Tolle or writes nonsense, choose **Processor only**.
 - **Processor cores** – leave on automatic unless you like experimenting.
