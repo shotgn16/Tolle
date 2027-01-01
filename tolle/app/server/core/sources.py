@@ -94,6 +94,22 @@ def _extract_free_use(raw: str) -> str:
     return "\n".join(out)
 
 
+TOPICS_SITE = "openbible.info/topics/"
+_VOTED = re.compile(r"^(?:[1-3] )?[A-Z][A-Za-z]+(?: [A-Za-z]+){0,2} \d+:\d+(?:-\d+)?$")
+
+
+def _extract_topics(html: str) -> str:
+    """OpenBible.info's page on a topic: its references with their votes, best first. The verses' words are left out."""
+    plain = re.sub(r"<[^>]*>", "\n", re.sub(r"<(script|style)\b.*?</\1>", "", html, flags=re.S | re.I))
+    lines = [ln.strip() for ln in plain.split("\n") if ln.strip()]
+    out = []
+    for n, ln in enumerate(lines):
+        votes = re.search(r"([\d,]+) helpful vote", " ".join(lines[n + 1:n + 6])) if _VOTED.match(ln) else None
+        if votes:
+            out.append(f"{ln} ({votes.group(1)} votes)")
+    return "Passages readers found most helpful on this:\n" + "\n".join(out[:40]) if out else ""
+
+
 def _settled(text: str) -> bool:
     """The site answered that it doesn't have the page (as opposed to: couldn't be reached, or was busy)."""
     return not re.match(r"HTTP (5\d\d|429|408)$|\w*(Error|Timeout|Exception|Redirects): ", text)
@@ -107,6 +123,9 @@ def read_page(resp, url: str) -> tuple[bool, str]:
     if FREE_USE in url:
         text = _extract_free_use(resp.text)
         return len(text) > 40, text
+    if TOPICS_SITE in url:
+        text = _extract_topics(resp.text)
+        return bool(text), text
     text = _extract_bible_api(resp.text) if "bible-api.com" in url or "json" in ctype else _extract_html(resp.text)
     return len(text) > 40, text
 
@@ -221,7 +240,7 @@ def topic_vars(topic: str) -> dict | None:
     if not words or len(words) > 2:
         return None
     slug = "-".join(words)
-    return {"topic": " ".join(words), "topic_slug": slug, "topic_letter": slug[0]}
+    return {"topic": " ".join(words), "topic_slug": slug, "topic_under": "_".join(words), "topic_letter": slug[0]}
 
 
 def plan(refs: list[dict], sources: list[dict], translation: str, topics: list[str] | None = None) -> list[tuple]:
@@ -249,6 +268,7 @@ def plan(refs: list[dict], sources: list[dict], translation: str, topics: list[s
 
 
 MIN_ROOM = 1200          # less of a page than this isn't worth sending
+_BIBLE = ("text", "related")
 _PICK_ORDER = ["text", "mine", "commentaries", "language", "crossrefs", "commentary", "historical", "pastoral", "dictionary", "context", "overview"]
 
 
@@ -269,6 +289,16 @@ def _most_varied(good: list[dict], room: int) -> list[dict]:
 
 def share(results: list[dict], budget: int) -> None:
     """Share the character budget between the pages, by each source's weight (in place)."""
+    # The Bible's own words first: up to a third of the room, short passages whole.
+    texts = sorted((r for r in results if r["ok"] and r["kind"] in _BIBLE), key=lambda r: len(r["text"]))
+    left = budget // 3
+    for n, r in enumerate(texts):
+        room = max(300, left // (len(texts) - n))
+        if len(r["text"]) > room:
+            r["text"] = r["text"][:room] + "\n[…trimmed]"
+        left -= min(room, len(r["text"]))
+        budget -= min(room, len(r["text"]))
+    results = [r for r in results if r["kind"] not in _BIBLE]
     good = _most_varied([r for r in results if r["ok"]], max(3, budget // MIN_ROOM))
     for r in results:
         if r["ok"] and not any(r is g for g in good):
@@ -287,9 +317,10 @@ def share(results: list[dict], budget: int) -> None:
 
 def gather(refs: list[dict], sources: list[dict], translation: str, budget: int,
            progress=lambda msg: None, topics: list[str] | None = None, user_id: int | None = None,
-           skip_study: int | None = None) -> list[dict]:
+           skip_study: int | None = None, related: list[dict] | None = None) -> list[dict]:
     """Read every enabled source for the references (and topic words), add your own files, and fit them to the budget.
 
+    related: further passages (core/trail.py), of which only the Bible text is read.
     Returns [{name, kind, ref, url, ok, text, sections, origin, saved_at}]. Pages that hold many works (StudyLight,
     Bible Hub, Catena Bible) are split into those works so each is represented, see source_parsers.
     """
@@ -322,11 +353,24 @@ def gather(refs: list[dict], sources: list[dict], translation: str, budget: int,
 
     with ThreadPoolExecutor(max_workers=6) as pool:
         results = mine + list(pool.map(read_one, urls))
+        if related:
+            progress("Reading the related passages…")
+            bible = next((s for s in sources if s.get("enabled") and s.get("kind") == "text" and s.get("scope") == "passage"), BIBLE_TEXT)
+            results += together(list(pool.map(read_one, [
+                (bible, page_url(bible, template_vars(r, translation), r), r["display"]) for r in related])))
     share(results, budget)
     saved = sum(r["origin"] == "offline" for r in results)
     if saved:
         progress(f"Using {saved} saved page{'s' if saved > 1 else ''} and {sum(r['origin'] in ('online', 'cache') for r in results)} from the sites")
     return results
+
+
+def together(found: list[dict]) -> list[dict]:
+    """Several short passages as one block."""
+    good = [r for r in found if r["ok"]]
+    if not good:
+        return []
+    return [{**good[0], "kind": "related", "ref": "; ".join(r["ref"] for r in good), "text": "\n".join(r["text"] for r in good)}]
 
 
 def _chapter_url(src: dict, ref: dict, n: int, translation: str) -> str:
@@ -343,14 +387,14 @@ def preview(r: dict) -> str:
     return r["text"][:500]
 
 
-_KIND_ORDER = ["text", "mine", "commentaries", "commentary", "historical", "language", "crossrefs", "pastoral", "dictionary", "context", "overview", "other"]
+_KIND_ORDER = ["text", "related", "mine", "commentaries", "commentary", "historical", "language", "crossrefs", "pastoral", "dictionary", "context", "overview", "other"]
 
 
 def format_for_prompt(results: list[dict]) -> str:
     good = sorted((r for r in results if r["ok"]), key=lambda r: _KIND_ORDER.index(r["kind"]) if r["kind"] in _KIND_ORDER else 99)
     blocks = []
     for r in good:
-        head = f"### SOURCE: {r['name']} — {r['ref']}\n" + ("The user's own file" if r["url"].startswith("#") else f"URL: {r['url']}")
+        head = f"### SOURCE: {r['name']} — {'related passages: ' if r['kind'] == 'related' else ''}{r['ref']}\n" + ("The user's own file" if r["url"].startswith("#") else f"URL: {r['url']}")
         if r.get("sections"):
             parts = "\n\n".join(f"#### {s['label']} · {s['group']}\n{s['text']}" for s in r["sections"])
             blocks.append(f"{head}\n{parts}")

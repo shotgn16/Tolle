@@ -50,6 +50,24 @@ MINE = [("\n".join([_FILL, "On John 3:16 – God’s love is for the world.", _F
         for ref, topics in (("John 3:16-17", None), ("Romans 8", None), ("Genesis 1", ["birth"]), ("Genesis 1", None))]
 FREE_USE = json.loads((Path(__file__).resolve().parents[1] / "fixtures" / "free_use.json").read_text())
 
+from server.core import trail  # noqa: E402
+
+TRAIL = ["What does the Bible say about anxiety in my life?", "I’m anxious about my job", "Why did Jesus speak in parables?", "Who was Moses’s wife?",
+         "holy spirit", "What does Romans 8:28 mean?", "I want to die", "Was David afraid in Psalm 56?", "the restaurants since Tuesday", "", "work and rest"]
+TOPIC_PAGE = "<body><style>x</style><h3><a>Philippians 4:6-7</a> ESV / <b>3,057</b> helpful votes</h3><p>Words</p><h3><a>1 Peter 5:7</a> ESV / <b>9</b> helpful votes</h3></body>"
+RANKED = [[["Romans 8:28", 3], ["John 3:16", 2.5]], [["Romans 8:1", 1.2], ["Luke 2", 9], ["Psalm 23:4", 0.3]], [["John 3:16-18", 2.5], ["Acts 2:1", 1]]]
+_groups = [[(parse_refs(r)[0], p) for r, p in g] for g in RANKED]
+SHARED_IN = [{"kind": k, "ok": True, "text": "word " * n, "sections": [], "weight": w} for k, n, w in
+             [("text", 90, 1), ("text", 700, 1), ("related", 200, 1), ("commentary", 2000, 2), ("commentaries", 900, 4), ("dictionary", 300, 0.75), ("crossrefs", 50, 0.75),
+              ("pastoral", 800, 1), ("context", 800, 0.5), ("historical", 800, 1), ("other", 800, 1)]]
+
+
+def _shared(rows, budget):
+    rows = [dict(r) for r in rows]
+    core_sources.share(rows, budget)
+    return [r["text"] for r in rows]
+
+
 out = {
     "offline": {
         **OFF,
@@ -74,6 +92,11 @@ out = {
     "mine": [[text, refs, topics, list(my_files.find(text, parse_refs(refs), topics))] for text, refs, topics in MINE],
     "free_use": [[raw, ref, exact, text, source_parsers.only_verses(text, next(iter(parse_refs(ref)), None), exact)]
                  for raw, ref, exact in FREE_USE for text in [core_sources._extract_free_use(json.dumps(raw))]],
+    "trail": [[q, trail.lookups(q), [t[0] for t in trail.themes(q)]] for q in TRAIL],
+    "topic_page": [TOPIC_PAGE, core_sources._extract_topics(TOPIC_PAGE)],
+    "ranked": [RANKED, [r["display"] for r in trail.rank(_groups)], [r["display"] for r in trail.choose_related(trail.rank(_groups), trail.rank(_groups)[:2], 2)]],
+    "shared": [SHARED_IN, _shared(SHARED_IN, 9000)],
+    "ask_related": ask_prompts.ask("Why worry?", "quick", ["Matthew 6:25-34"], "SRC", "", ["Psalm 55:22"]),
     "pages": PAGES,
     "parsed": parsed,
     "picked": source_parsers.pick(mixed, 3000),

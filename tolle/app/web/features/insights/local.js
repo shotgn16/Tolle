@@ -6,6 +6,7 @@ import * as J from '../../core/local/jobs.js';
 import { levelGuide, sourcesBlock } from '../../core/local/prompts.js';
 import { formatForPrompt, gather, sourceMeta } from '../../core/local/sources.js';
 import * as S from '../../core/local/studies.js';
+import { explore, trailMeta } from '../../core/local/trail.js';
 
 export function insight(mode, query, level, src) {
   return `The user wants insight on ${SHARED.insight_modes[mode] || 'a topic'}: "${query}".\n\n`
@@ -22,15 +23,18 @@ export function register(engine) {
       async ({ params, cfg, progress }) => {
         const query = (params.query || '').trim();
         if (!query) throw new AIError('Please enter a passage, topic or area of life.');
-        let refs = parseRefs(query, 6);
-        if (!refs.length) {
+        const named = parseRefs(query, 6);
+        let guesses = [];
+        if (!named.length) {
           progress('Finding key passages…');
-          refs = await J.suggestRefs(cfg, params._provider, params._model, query);
+          guesses = await J.suggestRefs(cfg, params._provider, params._model, query);
         }
-        const results = await gather(refs, cfg.sources, cfg['bible.translation'], J.budget(cfg, params._provider), progress, parseRefs(query, 1).length ? null : [query]);
+        const way = await explore(query, cfg.sources, cfg['bible.translation'], progress, { fixed: named, guesses, most: named.length ? 6 : 5, closed: !!named.length });
+        const { refs } = way;
+        const results = await gather(refs, cfg.sources, cfg['bible.translation'], J.budget(cfg, params._provider), progress, way.topics, { related: way.related });
         return {
           messages: [J.systemMessage(cfg), { role: 'user', content: insight(params.mode || 'topic', query, J.level(params), formatForPrompt(results)) }],
-          meta: { sources: sourceMeta(results), refs: refs.map((r) => r.display) },
+          meta: { sources: sourceMeta(results), refs: refs.map((r) => r.display), trail: trailMeta(way) },
         };
       },
       async ({ params, meta, text, thinking, model }) => {

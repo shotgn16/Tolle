@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.9.5
+
+**Follows a topic through Scripture**
+- Ask about anxiety in your life, and Tolle looks up *anxiety* and *care* in the dictionaries and topical indexes, studies
+  the passages they point to, and follows the cross references to related ones.
+- **Works with AI that runs on your phone.** Until now, a question without a Bible reference was answered by those models
+  from memory: nothing was looked up.
+- Works without a connection too, using your offline library and key passages for more than fifty subjects.
+- Used by **Ask**, **Insights**, the **Study builder** and **Passage study** with a focus.
+- **How Tolle followed…** under an answer shows the words it looked up and the passages they led to.
+
+**More to draw on**
+- New sources: **Nave's Topical Bible** and **Passages by topic** from OpenBible.info.
+- Quick answers also use cross references, topical indexes, dictionaries and pastoral writing.
+- The Bible's own words get more of the room, so small models always see the passages.
+- **Settings → Sources** explains that every source switched on is used. The menu on each card only says what kind it is.
+
+**Please note**
+- On Android this installs over 0.9.4.
+- Answers take a little longer to start, because more pages are read first. Switch off sources you don't want in
+  **Settings → Sources**.
+- StudyLight still refuses requests from Tolle, so its pages are usually unavailable.
+
 ## 0.9.4
 
 **Choose several things at once**

@@ -1,31 +1,28 @@
 """Ask: any question about the Bible or about life. Tolle finds the passages, reads the sources and answers."""
-from ...core import db, jobs, sources, store
+from ...core import db, jobs, sources, store, trail
 from ...core.ai.providers import AIError
 from ...core.bible import parse_refs
 from ...core.crypto import dec
 from .. import Feature
 from . import prompts
 
-# Quick answers read the Bible text and the commentary collections for a few passages; thorough ones read
-# every source for more passages.
-QUICK_SOURCES = {"text", "commentaries"}
-LIMITS = {"quick": (4, 14000), "thorough": (6, None)}
+# Both follow the topic through dictionaries, topical indexes and cross references (core/trail.py). Quick answers then
+# read the main kinds of source for a few passages; thorough ones read every source for more of them.
+QUICK_SOURCES = {"text", "commentaries", "crossrefs", "dictionary", "pastoral"}
+LIMITS = {"quick": (3, 3, 14000), "thorough": (6, 6, None)}      # passages to study, related ones to read, characters
 
 
-def find_passages(cfg, params, question: str, progress) -> list[dict]:
-    """References in the question itself, plus the passages the AI thinks answer it best."""
+def find_passages(user_id, cfg, params, question: str, progress, srcs: list[dict]) -> dict:
+    """The passages in the question itself, those the AI and the topical indexes point to, and related ones."""
     depth = params.get("depth") if params.get("depth") in LIMITS else "quick"
-    most = LIMITS[depth][0]
+    most, more, _ = LIMITS[depth]
     refs = parse_refs(question, limit=most)
+    guesses = []
     if len(refs) < 3:
         progress("Finding the passages that answer your question…")
-        seen = {r["display"] for r in refs}
-        for r in jobs.suggest_refs(cfg, params["_provider"], params["_model"],
-                                   f"answering this question from the Bible: {question}", n=most):
-            if r["display"] not in seen and len(refs) < most:
-                refs.append(r)
-                seen.add(r["display"])
-    return refs
+        guesses = jobs.suggest_refs(cfg, params["_provider"], params["_model"],
+                                    f"answering this question from the Bible: {question}", n=most)
+    return trail.explore(user_id, question, srcs, cfg["bible.translation"], progress, refs, guesses, most, more)
 
 
 def earlier_in(user_id: int, study_id: int) -> str:
@@ -45,16 +42,18 @@ def prepare(user_id, params, cfg, progress):
     if params.get("study_id"):
         store.get_study(user_id, int(params["study_id"]))
         earlier = earlier_in(user_id, int(params["study_id"]))
-    refs = find_passages(cfg, params, question, progress)
     srcs = cfg["sources"] if depth == "thorough" else [s for s in cfg["sources"] if s.get("kind") in QUICK_SOURCES]
+    way = find_passages(user_id, cfg, params, question, progress, srcs)
     budget = jobs.budget(cfg, params["_provider"])
-    if LIMITS[depth][1]:
-        budget = min(budget, LIMITS[depth][1])
-    results = sources.gather(refs, srcs, cfg["bible.translation"], budget, progress, user_id=user_id)
-    names = [r["display"] for r in refs]
+    if LIMITS[depth][2]:
+        budget = min(budget, LIMITS[depth][2])
+    results = sources.gather(way["refs"], srcs, cfg["bible.translation"], budget, progress, topics=way["topics"],
+                             user_id=user_id, related=way["related"])
+    names = [r["display"] for r in way["refs"]]
     msgs = [jobs.system_message(cfg), {"role": "user", "content": prompts.ask(
-        question, depth, names, sources.format_for_prompt(results), earlier)}]
-    return msgs, None, {"sources": jobs.source_meta(results), "refs": names, "depth": depth}
+        question, depth, names, sources.format_for_prompt(results), earlier,
+        [r["display"] for r in way["related"]])}]
+    return msgs, None, {"sources": jobs.source_meta(results), "refs": names, "depth": depth, "trail": trail.meta(way)}
 
 
 def finish(user_id, params, meta, text, thinking, model):

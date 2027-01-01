@@ -219,6 +219,23 @@ const TYPE_LABEL = {
   plan: 'Study plan', transcription: 'Transcription', question: 'Question', answer: 'Answer',
 };
 
+/** A passage that opens in the Bible reader. */
+export function passageLink(ref) {
+  const m = /^(.+?)\s+(\d+)(?::.*)?$/.exec(ref);
+  return m ? h('a', { class: 'chip ref', href: `#/bible?book=${encodeURIComponent(m[1])}&chapter=${m[2]}` }, icon('bible', 13), ref) : h('span', { class: 'chip' }, ref);
+}
+
+/** How a topic led to the passages: the words looked up, the passages studied and the related ones read. */
+function trailOf({ trail, refs = [] }) {
+  if (!trail?.topics?.length && !trail?.related?.length) return null;
+  const words = (trail.topics || []).map((t) => `“${t}”`).join(', ');
+  const line = (label, list) => (list.length ? h('p', { class: 'row' }, h('span', { class: 'muted' }, label), ...list.map(passageLink)) : null);
+  return h('details', { class: 'extra trail' },
+    h('summary', {}, words ? `How Tolle followed ${words}` : 'Related passages Tolle read'),
+    words ? h('p', { class: 'muted' }, `Looked up ${words} in your dictionaries and topical indexes.`) : null,
+    line('Studied:', refs), line('Then read, from the cross references and indexes:', trail.related || []));
+}
+
 export function noteCard(entry, { onChange } = {}) {
   const isAI = entry.author === 'ai';
   const m = entry.meta || {};
@@ -246,7 +263,7 @@ export function noteCard(entry, { onChange } = {}) {
     onclick: async () => { if (await confirmDialog('Delete this note?')) { await del(`api/entries/${entry.id}`); onChange && onChange(); } },
   }, icon('trash', 15), 'Delete'));
 
-  const extras = [];
+  const extras = [isAI ? trailOf(m) : null];
   if (isAI && m.sources && m.sources.length) {
     const saved = m.sources.filter((s) => s.origin === 'offline').length;
     extras.push(h('details', { class: 'extra' }, h('summary', {}, `Sources checked (${m.sources.filter((s) => s.ok).length}/${m.sources.length} available${saved ? `, ${saved} from your offline library` : ''})`),

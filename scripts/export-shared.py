@@ -30,7 +30,7 @@ def build() -> dict:
     from server.core.ai.providers import ONDEVICE_MODELS, PROVIDERS
     from server.core.bible import BOOKS, NAB_CODES, biblehub_slug
     from server.core.config import VERSION
-    from server.core import open_bibles
+    from server.core import open_bibles, trail
     from server.core.verse_counts import VERSES
     from server.features.offline import catalogue, worker
 
@@ -71,6 +71,9 @@ def build() -> dict:
         "chat_starters": chat.STARTERS,
         "ask_depths": ask.DEPTHS,
         "moved_sources": settings.MOVED,
+        "themes": [[n, also, pattern, refs] for (n, also, _, refs), pattern in zip(trail.THEMES, trail.PATTERNS)],
+        "common_words": sorted(trail.COMMON),
+        "crisis": trail.CRISIS,
         "offline": {
             "bibles": open_bibles.FILES, "bibles_url": open_bibles.BASE, "usfx": open_bibles._USFX, "osis": open_bibles._OSIS,
             "verses": {b: " ".join(map(str, v)) for b, v in VERSES.items()}, "topics": list(catalogue.TOPICS), "page_kb": catalogue.PAGE_KB,

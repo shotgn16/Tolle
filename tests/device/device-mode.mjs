@@ -72,6 +72,11 @@ async function setup(context) {
     if (u.hostname === 'biblehub.com' && u.pathname.startsWith('/commentaries/')) return page(EXPECTED.pages.biblehub);
     if (u.hostname === 'biblehub.com' && u.pathname.startsWith('/interlinear/')) return page(EXPECTED.pages.interlinear);
     if (u.hostname === 'catenabible.com') return page(u.pathname.startsWith('/jn/') ? EXPECTED.pages.catena : EXPECTED.pages.catena_empty);
+    if (u.hostname === 'www.openbible.info') return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/html' }, body: EXPECTED.topic_page[0] });
+    if (u.pathname.includes('open-cross-ref')) {
+      const ref = (book, chapter, verse) => ({ book, chapter, verse });
+      return route.fulfill({ status: 200, headers: cors, json: { chapter: { content: [6, 7, 25].map((n) => ({ verse: n, references: [ref('PRO', 16, 3), ref('LUK', 12, 22), ref('ISA', 26, 3)] })) } } });
+    }
     if (/studylight|biblestudytools|bibleproject|blueletterbible|biblehub|gotquestions|enduringword/.test(u.hostname)) {
       return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'text/html' },
         body: `<html><body><nav>menu</nav><article><h1>Commentary on ${u.pathname}</h1><p>A long and careful commentary paragraph from ${u.hostname} about this passage and its meaning.</p></article></body></html>` });
@@ -117,6 +122,7 @@ const parity = await page.evaluate(async (E) => {
     builder: builder.builder(E.builder_params, 'SRC') === E.builder,
     ask: askMod.askPrompt('Why did Jesus weep?', 'quick', ['John 11:35'], 'SRC') === E.ask,
     ask_follow: askMod.askPrompt('And Lazarus?', 'thorough', [], 'SRC', 'QUESTION: Why did Jesus weep?') === E.ask_follow,
+    ask_related: askMod.askPrompt('Why worry?', 'quick', ['Matthew 6:25-34'], 'SRC', '', ['Psalm 55:22']) === E.ask_related,
     notes: library.notesAnalysis('My notes', 'Some notes', ['John 1'], 'SRC', 'preach') === E.notes,
     calling_system: calling.callingSystem('Anglican') === E.calling_system,
     calling_opening: calling.callingOpening('I feel drawn to teaching') === E.calling_opening,
@@ -139,6 +145,14 @@ const srcParity = await page.evaluate(async (E) => {
     const t = S.extractFreeUse(raw);
     if (t !== text || P.onlyVerses(t, parseRefs(ref)[0] || null, exact) !== only) throw new Error(`Free Use Bible API: ${ref} differs from the server`);
   }
+  const T = await import('/core/local/trail.js');
+  for (const [q, words, themes] of E.trail) if (!same([T.lookups(q), T.themes(q).map((t) => t[0])], [words, themes])) throw new Error(`Topics of “${q}” differ from the server: ${T.lookups(q)} / ${T.themes(q).map((t) => t[0])}`);
+  if (S.extractTopics(E.topic_page[0]) !== E.topic_page[1]) throw new Error('Topic pages differ from the server');
+  const ranked = T.rank(E.ranked[0].map((g) => g.map(([r, p]) => [parseRefs(r)[0], p])));
+  if (!same([ranked.map((r) => r.display), T.chooseRelated(ranked, ranked.slice(0, 2), 2).map((r) => r.display)], E.ranked.slice(1))) throw new Error('Ranking differs from the server');
+  const rows = E.shared[0].map((r) => ({ ...r }));
+  S.share(rows, 9000);
+  if (!same(rows.map((r) => r.text), E.shared[1])) throw new Error('Sharing out the room differs from the server');
   const parsed = Object.fromEntries(Object.entries(E.pages).map(([k, v]) => [k, P.PARSERS[k.split('_')[0]](v)]));
   const mixed = [...parsed.studylight, ...parsed.biblehub, ...parsed.catena];
   const plan = S.plan(parseRefs('Song of Solomon 2:4; 1 Corinthians 13:4'), SHARED.default_sources, 'web', ['love', 'work and rest']).map(([s, u, l]) => [s.id, u, l]);
@@ -339,10 +353,30 @@ await page.click('.ask-hero button[type=submit]');
 await page.waitForFunction(() => /#\/ask\/\d+$/.test(location.hash), null, { timeout: 30000 });
 await page.waitForSelector('.note.ai', { timeout: 15000 });
 const askReq = chats[chats.length - 1].messages[1].content;
-ok(/QUESTION: What does the Bible say about worry\?/.test(askReq) && /Passages found for this question: Matthew 6:25-34, Philippians 4:6-7, 1 Peter 5:7/.test(askReq), 'Ask finds passages for a question with no references in it');
-ok(!/Catena|interlinear/i.test(askReq) && /StudyLight/.test(askReq), 'a quick answer reads the Bible text and the commentaries');
+ok(/QUESTION: What does the Bible say about worry\?/.test(askReq) && /Passages found for this question: (?=.*Matthew 6:25-34)(?=.*Philippians 4:6-7).*1 Peter 5:/.test(askReq) && /Related passages: \w/.test(askReq), 'Ask finds passages for a question with no references in it');
+ok(!/Catena|interlinear/i.test(askReq) && /StudyLight/.test(askReq), 'a quick answer reads the main kinds of source');
 ok(await page.isVisible('h2.ask-q') && (await page.$$('.ask-refs .chip.ref')).length === 3, 'the answer shows the question and links to the passages');
+ok(/How Tolle followed “anxiety”, “care”/.test(await page.textContent('.note.ai .trail')), 'the answer shows how the topic was followed');
+await page.click('.note.ai .trail summary');
+ok((await page.$$('.note.ai .trail .chip.ref')).length >= 5, 'with the passages studied and the related ones');
 if (SHOTS) await page.screenshot({ path: `${SHOTS}/16-ask-answer.png` });
+for (const depth of ['quick', 'thorough']) {
+  const got = await page.evaluate(async (d) => {
+    const settings = await import('/core/local/settings.js');
+    let prepare;
+    (await import('/features/ask/local.js')).register({ jobs: (j) => { [prepare] = j.ask; } });
+    const SHARED = (await import('/core/local/shared.js')).default;
+    const cfg = { ...settings.all(), sources: SHARED.default_sources };
+    const steps = [];
+    const r = await prepare({ params: { question: 'I’m anxious about my job', depth: d, _provider: 'ondevice', _model: 'gemma' }, cfg, progress: (m) => steps.push(m) });
+    return { prompt: r.messages[1].content, meta: r.meta, steps };
+  }, depth);
+  const src = got.prompt.slice(got.prompt.indexOf('### SOURCE'));
+  ok(got.meta.refs.length === (depth === 'quick' ? 3 : 6) && got.meta.trail.related.length >= 3, `an AI on the phone gets passages too (${depth}: ${got.meta.refs.join('; ')})`);
+  ok(/Verse 1 text/.test(src) && /related passages: /.test(src) && /Commentary on|StudyLight|Bible Hub/.test(src) && /Passages by topic|Nave|Cross references|Torrey/.test(src) && src.length < 11000,
+    `from the Bible, related passages, commentaries and indexes, within its limit (${src.length} characters)`);
+  if (process.env.DUMP) console.log(got.steps.slice(0, 3), (src.match(/### SOURCE.*/g) || []).join('\n'));
+}
 await page.fill('.ask-box textarea', 'How do I stop worrying at night?');
 await page.click('.ask-box button[type=submit]');
 await page.waitForFunction(() => document.querySelectorAll('.note.ai').length === 2, null, { timeout: 30000 });

@@ -8,29 +8,29 @@ import * as settings from '../../core/local/settings.js';
 import { formatForPrompt, gather, sourceMeta } from '../../core/local/sources.js';
 import { db } from '../../core/local/store.js';
 import * as S from '../../core/local/studies.js';
+import { explore, trailMeta } from '../../core/local/trail.js';
 
-const QUICK_SOURCES = new Set(['text', 'commentaries']);
-const LIMITS = { quick: [4, 14000], thorough: [6, null] };
+const QUICK_SOURCES = new Set(['text', 'commentaries', 'crossrefs', 'dictionary', 'pastoral']);
+const LIMITS = { quick: [3, 3, 14000], thorough: [6, 6, null] };     // passages to study, related ones to read, characters
 
-export function askPrompt(question, depth, refs, src, earlier = '') {
+export function askPrompt(question, depth, refs, src, earlier = '', related = []) {
   const before = earlier ? `Earlier in this conversation:\n<EARLIER>\n${earlier}\n</EARLIER>\n\n` : '';
   const found = refs.length ? refs.join(', ') : 'none found – use what you know of Scripture, with references';
+  const also = related.length ? `\nRelated passages: ${related.join(', ')}` : '';
   return `${before}QUESTION: ${question}\n\n${settings.text('ask.guide')}\n\n${SHARED.ask_depths[depth] || SHARED.ask_depths.quick}\n\n`
-    + `Passages found for this question: ${found}${sourcesBlock(src)}`;
+    + `Passages found for this question: ${found}${also}${sourcesBlock(src)}`;
 }
 
-async function findPassages(cfg, params, question, progress) {
+async function findPassages(cfg, params, question, progress, srcs) {
   const depth = LIMITS[params.depth] ? params.depth : 'quick';
-  const most = LIMITS[depth][0];
+  const [most, more] = LIMITS[depth];
+  let guesses = [];
   const refs = parseRefs(question, most);
   if (refs.length < 3) {
     progress('Finding the passages that answer your question…');
-    const seen = new Set(refs.map((r) => r.display));
-    for (const r of await J.suggestRefs(cfg, params._provider, params._model, `answering this question from the Bible: ${question}`, most)) {
-      if (!seen.has(r.display) && refs.length < most) { refs.push(r); seen.add(r.display); }
-    }
+    guesses = await J.suggestRefs(cfg, params._provider, params._model, `answering this question from the Bible: ${question}`, most);
   }
-  return refs;
+  return explore(question, srcs, cfg['bible.translation'], progress, { fixed: refs, guesses, most, more });
 }
 
 function earlierIn(studyId) {
@@ -48,15 +48,15 @@ export function register(engine) {
         const depth = LIMITS[params.depth] ? params.depth : 'quick';
         let earlier = '';
         if (params.study_id) { S.getStudy(params.study_id); earlier = earlierIn(params.study_id); }
-        const refs = await findPassages(cfg, params, question, progress);
         const srcs = depth === 'thorough' ? cfg.sources : cfg.sources.filter((s) => QUICK_SOURCES.has(s.kind));
+        const way = await findPassages(cfg, params, question, progress, srcs);
         let budget = J.budget(cfg, params._provider);
-        if (LIMITS[depth][1]) budget = Math.min(budget, LIMITS[depth][1]);
-        const results = await gather(refs, srcs, cfg['bible.translation'], budget, progress);
-        const names = refs.map((r) => r.display);
+        if (LIMITS[depth][2]) budget = Math.min(budget, LIMITS[depth][2]);
+        const results = await gather(way.refs, srcs, cfg['bible.translation'], budget, progress, way.topics, { related: way.related });
+        const names = way.refs.map((r) => r.display);
         return {
-          messages: [J.systemMessage(cfg), { role: 'user', content: askPrompt(question, depth, names, formatForPrompt(results), earlier) }],
-          meta: { sources: sourceMeta(results), refs: names, depth },
+          messages: [J.systemMessage(cfg), { role: 'user', content: askPrompt(question, depth, names, formatForPrompt(results), earlier, way.related.map((r) => r.display)) }],
+          meta: { sources: sourceMeta(results), refs: names, depth, trail: trailMeta(way) },
         };
       },
       async ({ params, meta, text, thinking, model }) => {

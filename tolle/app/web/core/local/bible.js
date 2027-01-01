@@ -19,6 +19,8 @@ const REF_RE = () => new RegExp(
 
 export function normaliseBook(text) { return ALIASES[(text || '').toLowerCase().replace(/\./g, '').trim()] || null; }
 
+export const withoutRefs = (text) => text.replace(REF_RE(), ' ');
+
 export function parseRefs(text, limit = 40) {
   const found = [];
   const seen = new Set();

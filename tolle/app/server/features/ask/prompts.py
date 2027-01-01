@@ -22,8 +22,10 @@ Be careful and honest: separate what Scripture says clearly from interpretation,
                       group="Ask", help="How Tolle answers questions on the Ask screen.")
 
 
-def ask(question: str, depth: str, refs: list[str], src: str, earlier: str = "") -> str:
+def ask(question: str, depth: str, refs: list[str], src: str, earlier: str = "",
+        related: list[str] | None = None) -> str:
     before = f"Earlier in this conversation:\n<EARLIER>\n{earlier}\n</EARLIER>\n\n" if earlier else ""
     found = ", ".join(refs) if refs else "none found – use what you know of Scripture, with references"
+    also = f"\nRelated passages: {', '.join(related)}" if related else ""
     return (f"{before}QUESTION: {question}\n\n{instructions.text('ask.guide')}\n\n{DEPTHS.get(depth, DEPTHS['quick'])}\n\n"
-            f"Passages found for this question: {found}" + sources_block(src))
+            f"Passages found for this question: {found}{also}" + sources_block(src))

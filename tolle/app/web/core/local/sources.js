@@ -70,6 +70,20 @@ export function extractFreeUse(data) {
   return out.join('\n');
 }
 
+const TOPICS_SITE = 'openbible.info/topics/';
+const VOTED = /^(?:[1-3] )?[A-Z][A-Za-z]+(?: [A-Za-z]+){0,2} \d+:\d+(?:-\d+)?$/;
+
+/** OpenBible.info's page on a topic: its references with their votes, best first. The verses' words are left out. */
+export function extractTopics(html) {
+  const lines = (html || '').replace(/<(script|style)\b.*?<\/\1>/gis, '').replace(/<[^>]*>/g, '\n').split('\n').map((l) => l.trim()).filter(Boolean);
+  const out = [];
+  lines.forEach((ln, n) => {
+    const votes = VOTED.test(ln) && lines.slice(n + 1, n + 6).join(' ').match(/([\d,]+) helpful vote/);
+    if (votes) out.push(`${ln} (${votes[1]} votes)`);
+  });
+  return out.length ? `Passages readers found most helpful on this:\n${out.slice(0, 40).join('\n')}` : '';
+}
+
 /** The site answered that it doesn't have the page (as opposed to: couldn't be reached, or was busy). */
 const settled = (text) => !/^(HTTP (5\d\d|429|408)$|Couldn't connect|This device is offline)/.test(text || '');
 
@@ -77,6 +91,7 @@ const settled = (text) => !/^(HTTP (5\d\d|429|408)$|Couldn't connect|This device
 export function pageText(r, url) {
   if (r.status !== 200) return [false, `HTTP ${r.status}`];
   if (url.includes(FREE_USE)) { const t = extractFreeUse(r.data); return [t.length > 40, t]; }
+  if (url.includes(TOPICS_SITE)) { const t = extractTopics(r.text); return [!!t, t]; }
   const text = (url.includes('bible-api.com') || typeof r.data === 'object') ? extractBibleApi(r.data) : extractHtml(r.text);
   return [text.length > 40, text];
 }
@@ -163,7 +178,7 @@ export function topicVars(topic) {
   const words = (topic || '').toLowerCase().match(/[a-z]+/g) || [];
   if (!words.length || words.length > 2) return null;
   const slug = words.join('-');
-  return { topic: words.join(' '), topic_slug: slug, topic_letter: slug[0] };
+  return { topic: words.join(' '), topic_slug: slug, topic_under: words.join('_'), topic_letter: slug[0] };
 }
 
 /** Which pages to read: [source, url, label] for every enabled source and reference (or topic). */
@@ -187,6 +202,7 @@ export function plan(refs, sources, translation, topics = null) {
 
 /** Share the character budget between the pages, by each source's weight (in place). */
 const MIN_ROOM = 1200;      // less of a page than this isn't worth sending
+const BIBLE = ['text', 'related'];
 const PICK_ORDER = ['text', 'mine', 'commentaries', 'language', 'crossrefs', 'commentary', 'historical', 'pastoral', 'dictionary', 'context', 'overview'];
 const pickRank = (k) => (PICK_ORDER.includes(k) ? PICK_ORDER.indexOf(k) : 99);
 
@@ -202,7 +218,17 @@ function mostVaried(good, room) {
   return good.filter((r) => picked.has(r));
 }
 
-export function share(results, budget) {
+export function share(all, budget) {
+  // The Bible's own words first: up to a third of the room, short passages whole.
+  const texts = all.filter((r) => r.ok && BIBLE.includes(r.kind)).sort((a, b) => a.text.length - b.text.length);
+  let left = Math.floor(budget / 3);
+  texts.forEach((r, n) => {
+    const room = Math.max(300, Math.floor(left / (texts.length - n)));
+    if (r.text.length > room) r.text = `${r.text.slice(0, room)}\n[…trimmed]`;
+    left -= Math.min(room, r.text.length);
+    budget -= Math.min(room, r.text.length);
+  });
+  const results = all.filter((r) => !BIBLE.includes(r.kind));
   const good = mostVaried(results.filter((r) => r.ok), Math.max(3, Math.floor(budget / MIN_ROOM)));
   for (const r of results) if (r.ok && !good.includes(r)) Object.assign(r, { text: '', sections: [], used: false });   // read, but no room for it
   if (!good.length) return;
@@ -214,7 +240,7 @@ export function share(results, budget) {
 }
 
 /** Read every enabled source for the references (and topic words), add your own files (own: false for none), split big pages into their works, fit the budget. */
-export async function gather(refs, sources, translation, budget, progress = () => {}, topics = null, { own = true, skipStudy = null } = {}) {
+export async function gather(refs, sources, translation, budget, progress = () => {}, topics = null, { own = true, skipStudy = null, related = [] } = {}) {
   const urls = plan(refs, sources, translation, topics);
   const mine = own ? gatherMine(refs, topics, skipStudy) : [];
   if (!urls.length && !mine.length) return [];
@@ -247,10 +273,21 @@ export async function gather(refs, sources, translation, budget, progress = () =
     while (next < urls.length) { const i = next; next += 1; results[i] = await read(urls[i]); }
   }));
   results.unshift(...mine);
+  if (related.length) {                          // further passages (trail.js): only their Bible text
+    progress('Reading the related passages…');
+    const bible = sources.find((s) => s.enabled && s.kind === 'text' && s.scope === 'passage') || BIBLE_TEXT;
+    results.push(...together(await Promise.all(related.map((r) => read([bible, pageUrl(bible, templateVars(r, translation), r), r.display])))));
+  }
   share(results, budget);
   const saved = results.filter((r) => r.origin === 'offline').length;
   if (saved) progress(`Using ${saved} saved page${saved > 1 ? 's' : ''} and ${results.filter((r) => r.origin === 'online' || r.origin === 'cache').length} from the sites`);
   return results;
+}
+
+/** Several short passages as one block. */
+function together(found) {
+  const good = found.filter((r) => r.ok);
+  return good.length ? [{ ...good[0], kind: 'related', ref: good.map((r) => r.ref).join('; '), text: good.map((r) => r.text).join('\n') }] : [];
 }
 
 /** What a source found, for the Test button in Settings → Sources. */
@@ -263,14 +300,14 @@ export function preview(r) {
   return r.text.slice(0, 500);
 }
 
-const KIND_ORDER = ['text', 'mine', 'commentaries', 'commentary', 'historical', 'language', 'crossrefs', 'pastoral', 'dictionary', 'context', 'overview', 'other'];
+const KIND_ORDER = ['text', 'related', 'mine', 'commentaries', 'commentary', 'historical', 'language', 'crossrefs', 'pastoral', 'dictionary', 'context', 'overview', 'other'];
 const kindRank = (k) => (KIND_ORDER.includes(k) ? KIND_ORDER.indexOf(k) : 99);
 
 export function formatForPrompt(results) {
   const good = results.filter((r) => r.ok).map((r, i) => [r, i]).sort((a, b) => kindRank(a[0].kind) - kindRank(b[0].kind) || a[1] - b[1]).map(([r]) => r);
   const blocks = [];
   for (const r of good) {
-    const head = `### SOURCE: ${r.name} — ${r.ref}\n${r.url.startsWith('#') ? "The user's own file" : `URL: ${r.url}`}`;
+    const head = `### SOURCE: ${r.name} — ${r.kind === 'related' ? 'related passages: ' : ''}${r.ref}\n${r.url.startsWith('#') ? "The user's own file" : `URL: ${r.url}`}`;
     if (r.sections?.length) blocks.push(`${head}\n${r.sections.map((s) => `#### ${s.label} · ${s.group}\n${s.text}`).join('\n\n')}`);
     else if (r.text) blocks.push(`${head}\n${r.text}`);
   }

@@ -14,7 +14,7 @@ Keep Bible text, commentaries, the Church Fathers, original languages and dictio
 |---|---|
 | **Books** | See what each site has for a book, how many pages and roughly how big, then tick the sites and chapters you want. |
 | **Whole Bibles** | Ten English translations. Each is a single download from the [open-bibles](https://github.com/seven1m/open-bibles) project, because bible-api.com asks apps not to download whole Bibles through it. |
-| **Words** | Entries from Easton's and Smith's Bible Dictionaries and Torrey's Topical Textbook. Words from your own studies come first. |
+| **Words** | Entries from Easton's and Smith's Bible Dictionaries, Torrey's Topical Textbook, Nave's Topical Bible and OpenBible.info's passages by topic. Words from your own studies come first. |
 | **Your files** | Your own PDFs, Word documents and text files. See [below](#your-own-files). |
 
 Sites you added yourself in **Settings → Sources** are offered too.

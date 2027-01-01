@@ -47,7 +47,7 @@ Add anything to keep in mind, such as “8 people, 45 minutes, some new to the B
 
 ## Insights
 
-Pick **Bible passage**, **Topic** or **Area of life**, type your question (or tap a suggestion) and choose the level of detail. For topics and areas of life, Tolle first finds the key passages, then researches them.
+Pick **Bible passage**, **Topic** or **Area of life**, type your question (or tap a suggestion) and choose the level of detail. For topics and areas of life, Tolle first [follows the topic](study-sites.md#how-tolle-follows-a-topic) to the key passages and related ones, then researches them.
 
 ## Study builder
 
@@ -59,11 +59,11 @@ Ask anything, in your own words: about the Bible ("Who was Melchizedek?", "What 
 
 Type it in the **Ask anything** box on the home screen, or open **Ask** (a tab on phones). Tolle:
 
-1. finds the passages that speak to it: any references you typed, plus the passages the AI picks as the best answer;
-2. reads the Bible text and the commentaries for those passages;
+1. finds the passages that speak to it: any references you typed, plus the ones that dictionaries, topical indexes and the AI point to ([how](study-sites.md#how-tolle-follows-a-topic));
+2. reads the Bible text and your sources for those passages, and follows the cross references to related ones;
 3. answers, starting with a short, direct answer. Then come **What the Bible says** (the key passages, quoted and explained), **How Christians have understood it**, **For your life** and **Passages to read**.
 
-**Quick answer** reads the Bible text and the commentaries for up to 4 passages and gives about 250–450 words. **Thorough** reads every source turned on in Settings → Sources (Church Fathers, Greek/Hebrew, sermons, dictionaries…) for up to 6 passages and gives a full answer.
+**Quick answer** studies 3 passages and up to 3 related ones, with the commentary collections, cross references, topical indexes, dictionaries and pastoral writing, and gives about 250–450 words. **Thorough** reads every source turned on in Settings → Sources (Church Fathers, Greek/Hebrew, sermons, dictionaries…) for up to 6 passages and 6 related ones, and gives a full answer.
 
 Under the answer:
 

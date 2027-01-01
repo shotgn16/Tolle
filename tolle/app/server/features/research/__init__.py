@@ -1,5 +1,5 @@
 """Passage study: research one or more passages in light of a word, sentence or topic."""
-from ...core import jobs, sources, store
+from ...core import jobs, sources, store, trail
 from ...core.ai.providers import AIError
 from ...core.bible import parse_refs
 from .. import Feature
@@ -12,12 +12,13 @@ def prepare(user_id, params, cfg, progress):
     refs = parse_refs(passages + "\n" + focus, limit=8)
     if not refs:
         raise AIError("I couldn't recognise any Bible references. Try a format like 'John 3:1-16; Romans 8'.")
+    way = trail.explore(user_id, focus, cfg["sources"], cfg["bible.translation"], progress, refs, most=8, closed=True)
     results = sources.gather(refs, cfg["sources"], cfg["bible.translation"],
-                             jobs.budget(cfg, params["_provider"]), progress, topics=[focus] if focus else None, user_id=user_id)
+                             jobs.budget(cfg, params["_provider"]), progress, topics=way["topics"], user_id=user_id, related=way["related"])
     msgs = [jobs.system_message(cfg), {"role": "user", "content": prompts.passage_study(
         ", ".join(r["display"] for r in refs), focus, jobs.level(params), sources.format_for_prompt(results),
         params.get("purpose") or "", (params.get("notes") or "").strip())}]
-    return msgs, None, {"sources": jobs.source_meta(results), "refs": [r["display"] for r in refs]}
+    return msgs, None, {"sources": jobs.source_meta(results), "refs": [r["display"] for r in refs], "trail": trail.meta(way)}
 
 
 def finish(user_id, params, meta, text, thinking, model):

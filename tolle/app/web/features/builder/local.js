@@ -5,6 +5,7 @@ import * as J from '../../core/local/jobs.js';
 import { levelGuide, sourcesBlock } from '../../core/local/prompts.js';
 import { formatForPrompt, gather, sourceMeta } from '../../core/local/sources.js';
 import * as S from '../../core/local/studies.js';
+import { explore, trailMeta } from '../../core/local/trail.js';
 
 const AUDIENCES = SHARED.audiences;
 
@@ -35,15 +36,18 @@ export function register(engine) {
   engine.jobs({
     builder: [
       async ({ params, cfg, progress }) => {
-        let refs = parseRefs(params.passages || '', 6);
-        if (!refs.length && params.theme) {
+        const named = parseRefs(params.passages || '', 6);
+        let guesses = [];
+        if (!named.length && params.theme) {
           progress('Looking for suitable passages…');
-          refs = await J.suggestRefs(cfg, params._provider, params._model, params.theme);
+          guesses = await J.suggestRefs(cfg, params._provider, params._model, params.theme);
         }
-        const results = await gather(refs, cfg.sources, cfg['bible.translation'], J.budget(cfg, params._provider), progress, params.theme ? [params.theme] : null);
+        const way = await explore(params.theme || '', cfg.sources, cfg['bible.translation'], progress, { fixed: named, guesses, most: named.length ? 6 : 5, closed: !!named.length });
+        const { refs } = way;
+        const results = await gather(refs, cfg.sources, cfg['bible.translation'], J.budget(cfg, params._provider), progress, way.topics, { related: way.related });
         return {
           messages: [J.systemMessage(cfg), { role: 'user', content: builder(params, formatForPrompt(results)) }],
-          meta: { sources: sourceMeta(results), refs: refs.map((r) => r.display) },
+          meta: { sources: sourceMeta(results), refs: refs.map((r) => r.display), trail: trailMeta(way) },
         };
       },
       async ({ params, meta, text, thinking, model }) => {

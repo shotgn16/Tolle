@@ -133,6 +133,18 @@ DEFAULT_SOURCES = [
         "url": "https://www.biblestudytools.com/concordances/torreys-topical-textbook/{topic_slug}.html",
         "scope": "topic", "weight": 0.75,
     },
+    {
+        "id": "naves", "name": "Nave's Topical Bible (BibleStudyTools)", "kind": "crossrefs", "enabled": True,
+        "url": "https://www.biblestudytools.com/concordances/naves-topical-bible/{topic_slug}.html",
+        "scope": "topic", "weight": 0.75,
+    },
+    {
+        # Thousands of subjects, from anxiety to taxes, with the passages people voted most helpful (CC BY 4.0).
+        # Only the references are kept: the verses on the page are from a translation under copyright.
+        "id": "openbible_topics", "name": "Passages by topic (OpenBible.info)", "kind": "crossrefs", "enabled": True,
+        "url": "https://www.openbible.info/topics/{topic_under}",
+        "scope": "topic", "weight": 0.75,
+    },
 ]
 
 DEFAULT_SOURCE_IDS = [s["id"] for s in DEFAULT_SOURCES]

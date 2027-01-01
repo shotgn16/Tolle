@@ -32,15 +32,34 @@ Then it shares out the space so **every kind is represented**: when there isn't 
 | BibleProject | an overview of the book | the book |
 | Easton's Bible Dictionary | the dictionary entry for a topic word (e.g. *love*, *grace*), used for insights, focus words and study-plan themes | a topic word |
 | Smith's Bible Dictionary, Torrey's Topical Textbook | another dictionary, and lists of verses by topic | a topic word |
+| Nave's Topical Bible | the passages on thousands of subjects, with pointers to related subjects | a topic word |
+| Passages by topic (OpenBible.info) | the passages people found most helpful on a subject, best first. Tolle keeps the references only and reads the verses in your own translation | a topic word |
 | Jamieson, Fausset & Brown; John Gill; Adam Clarke; John Calvin; Keil & Delitzsch (Old Testament) | whole commentaries, a chapter at a time; a study gets the notes on its own verses | the chapter |
 | Tyndale Open Study Notes | modern study notes | the chapter |
 | Cross references | the passages that readers most often connect with each verse | the chapter |
 | Original words | every Greek or Hebrew word of the verse, with its Strong's number, meaning and grammar | the chapter |
 | People, places and events | who and where the chapter is about | the chapter |
 
-The commentaries, cross references, original words and people come from the [Free Use Bible API](https://bible.helloao.org) by AO Lab, which is made for apps to use and allows downloading. Credits: Tyndale Open Study Notes and Theographic Bible Metadata (CC BY-SA 4.0), cross references from OpenBible.info (CC BY 4.0), Berean Standard Bible interlinear (public domain).
+The commentaries, cross references, original words and people come from the [Free Use Bible API](https://bible.helloao.org) by AO Lab, which is made for apps to use and allows downloading. Credits: Tyndale Open Study Notes and Theographic Bible Metadata (CC BY-SA 4.0), cross references and passages by topic from [OpenBible.info](https://www.openbible.info) (CC BY 4.0), Berean Standard Bible interlinear (public domain).
 
 People who used an earlier version get the new sources added automatically. Any changes you made are kept, and a source you deleted stays deleted. **Add back built-in sources** restores any you removed.
+
+## You don't have to choose
+
+Every source that is switched on is used. The menu on each card (*Bible text*, *Commentary*, *Dictionary*…) only says what **kind** of source it is. Tolle uses that to give the AI a good mix, so don't change it to "pick" a source.
+
+## How Tolle follows a topic
+
+Ask "I'm anxious about my job" and Tolle:
+
+1. works out the words to look up: *anxiety*, *work*, *care*;
+2. looks them up in every dictionary and topical index, and follows a pointer such as "Anxiety: see Care";
+3. studies the passages most of them name, with your other sources;
+4. follows the cross references of those passages to **related passages** and reads those too, from both Testaments where it can.
+
+It needs no AI to do this, so it works with models that run on your phone. Tolle knows more than fifty subjects of life and faith by heart, so with no connection it still starts from fitting passages and uses what is in your offline library. Open **How Tolle followed…** under an answer to see the way it went.
+
+A model on a phone can only read about 9,000 characters at a time. Tolle gives the Bible's own words up to a third of that, and shares out the rest so that each kind of source gets a turn.
 
 ## When a site changes
 
@@ -59,6 +78,7 @@ Websites change their layouts. If a source shows ✗ in a note, open **Settings 
 | `{verse}` | `16` (first verse, or 1) |
 | `{ref}` / `{ref_q}` | `John 3:16` / URL-encoded |
 | `{translation}` | your chosen translation code |
+| `{topic_under}` | the same with an underscore: `holy_spirit` |
 | `{topic_slug}` / `{topic_letter}` | for "a topic word" sources: `love` / `l` |
 
 ## Adding sources

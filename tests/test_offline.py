@@ -338,7 +338,7 @@ def test_catalogue(me):
     assert len(b["books"]) == 66 and {"web", "kjv"} <= {x["id"] for x in b["bibles"]} and b["topics"]
     c = {x["id"]: x for x in me.get("/api/offline/contents?kind=book&key=John").json()}
     assert c["studylight"]["pages"] == 879 and c["bible_text"]["pages"] == 21 and c["bibleproject"]["pages"] == 1 and "easton" not in c
-    assert [x["id"] for x in me.get("/api/offline/contents?kind=topic&key=Grace").json()] == ["easton", "smith", "torrey"]
+    assert [x["id"] for x in me.get("/api/offline/contents?kind=topic&key=Grace").json()] == ["easton", "smith", "torrey", "naves", "openbible_topics"]
     assert me.post("/api/offline/packs", json={"kind": "topic", "key": "work and rest and play"}).status_code == 400
 
 

@@ -2,7 +2,7 @@
 import { pickList, removeStudy, studyActions } from '../../core/select.js';
 import { icon } from '../../core/icons.js';
 import { get, post, runJob } from '../../core/api.js';
-import { aiControls, backLink, errToast, fmtDay, h, mount, noteCard, progressBox, sectionTitle, segmented } from '../../core/ui.js';
+import { aiControls, backLink, errToast, fmtDay, h, mount, noteCard, progressBox, sectionTitle, segmented, passageLink } from '../../core/ui.js';
 
 const EXAMPLES = [
   'What does the Bible say about anxiety?',
@@ -16,11 +16,6 @@ const EXAMPLES = [
 const DEPTHS = [['quick', 'Quick answer'], ['thorough', 'Thorough']];
 
 /** "1 Corinthians 13:4-7" → a link that opens the chapter in the Bible reader. */
-function passageLink(ref) {
-  const m = /^(.+?)\s+(\d+)(?::.*)?$/.exec(ref);
-  return m ? h('a', { class: 'chip ref', href: `#/bible?book=${encodeURIComponent(m[1])}&chapter=${m[2]}` }, icon('bible', 13), ref) : h('span', { class: 'chip' }, ref);
-}
-
 function questionBox({ placeholder = 'Ask anything about the Bible or life…', autofocus = false, studyId = null, compact = false, value = '' } = {}) {
   const input = h('textarea', { class: 'ask-input', placeholder, rows: compact ? 1 : 2, 'aria-label': 'Your question' }, value);
   let depth = 'quick';
