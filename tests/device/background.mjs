@@ -107,14 +107,17 @@ const way = await page.evaluate(async () => {
   for (const s of SHARED.default_sources.filter((x) => x.scope === 'topic')) {
     for (const word of ['anxiety', 'care', 'prayer']) { const r = await S.readPage(S.pageUrl(s, S.topicVars(word))); pages[`${s.id} ${word}`] = `${r.ok ? '✓' : '✗'} ${T.fromPage(s, r.ok ? r.text : '').length} passages · ${r.text.slice(0, 110).replace(/\s+/g, ' ')}`; }
   }
+  const more = {};
+  for (const q of ['How do I forgive someone who hurt me?', 'I’m anxious about my job', 'Who was Melchizedek?', 'Why did Jesus speak in parables?', 'What does the Bible teach about prayer?', 'How should I handle money and debt?', 'I feel so lonely']) { const x = await T.explore(q, SHARED.default_sources, 'web'); more[q] = [x.topics, x.refs.map((r) => r.display), x.related.map((r) => r.display)].map((l) => l.join('; ')).join('  →  '); }
   const w = await T.explore('What does the Bible say about anxiety in my life?', SHARED.default_sources, 'web');
-  return { pages, topics: w.topics, refs: w.refs.map((r) => r.display), related: w.related.map((r) => r.display) };
+  return { pages, more, topics: w.topics, refs: w.refs.map((r) => r.display), related: w.related.map((r) => r.display) };
 });
 for (const [k, v] of Object.entries(way.pages)) console.log(`    ${k}: ${v}`);
+for (const [k, v] of Object.entries(way.more)) console.log(`    ${k}  →  ${v}`);
 console.log('   ', JSON.stringify([way.topics, way.refs, way.related]));
 ok(/^✓ [1-9]\d/.test(way.pages['openbible_topics anxiety']), 'OpenBible.info names passages for a topic');
 ok(/^✓ [1-9]/.test(way.pages['naves prayer']), 'so does Nave’s Topical Bible');
-ok(way.refs.length === 4 && way.related.length === 4, 'a question leads to passages and related ones');
+ok(way.refs[0] === 'Philippians 4:6-7' && way.refs.length === 4 && way.related.length === 4, 'a question leads to passages and related ones');
 
 console.log('Files on the phone');
 for (let i = 0; i < 60 && (await state()).status !== 'ready'; i += 1) await sleep(2000);

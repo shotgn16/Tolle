@@ -173,20 +173,23 @@ def explore(user_id: int | None, question: str, srcs: list[dict], translation: s
                 tv = sources.topic_vars(t)
                 url = sources.page_url(s, tv) if tv else None
                 if url:
-                    out.append((s, url))
+                    out.append((s, url, t))
         with ThreadPoolExecutor(max_workers=6) as pool:
             return list(zip(out, pool.map(lambda x: sources.read(x[1], user_id), out)))
 
+    # A dictionary's other word for it (care, for anxiety) says less than the word itself.
+    nearby = {w for t in themes(REF_RE.sub(" ", question or ""))[:2] for w in t[1]}
     if topics:
         progress("Looking up " + ", ".join(f"“{t}”" for t in topics) + "…")
         pages = topic_pages(topics)
         see = pointed_to([got["text"] for _, got in pages if got["ok"]], topics)
         if see:                                                # "Anxiety: see CARE"
             topics.append(see)
+            nearby.add(see)
             pages += topic_pages([see])
-        for (src, _), got in pages:
+        for (src, _, word), got in pages:
             if got["ok"]:
-                groups.append(from_page(src, got["text"]))
+                groups.append([(r, p / 2 if word in nearby else p) for r, p in from_page(src, got["text"])])
     ranked = rank(groups)
     main = (fixed or [])[:most] if closed or len(fixed or []) >= 3 else ranked[:most]
 
@@ -205,8 +208,10 @@ def explore(user_id: int | None, question: str, srcs: list[dict], translation: s
 
 
 def pointed_to(texts: list[str], topics: list[str]) -> str | None:
-    """Where an index sends you: "See CARE"."""
+    """Where an index sends you, if that's all its page does: "Anxiety: see CARE"."""
     for text in texts:
+        if parse_refs(text, limit=1):
+            continue
         m = re.search(r"\b[Ss]ee\s+(?:[Aa]lso\s+)?([A-Z]{3,}(?: [A-Z]{3,})?)\b", text) if len(text) < 1500 else None
         if m and m.group(1).lower() not in topics:
             return m.group(1).lower()
@@ -217,7 +222,10 @@ def from_page(src: dict, text: str) -> list[tuple]:
     """The passages a topical page names. Where they're in order of importance, the first count most."""
     if src.get("id") == "openbible_topics":
         return [(r, max(1, 6 - n * 0.3)) for n, r in enumerate(parse_refs(text, limit=30))]
-    return [(r, 1) for r in parse_refs(text, limit=30)]
+    first = {}                                                 # a page that lists Romans 8 ten times still counts once
+    for r in parse_refs(text, limit=30):
+        first.setdefault((r["book"], r["chapter"]), r)
+    return [(r, 1) for r in first.values()]
 
 
 def meta(way: dict) -> dict:

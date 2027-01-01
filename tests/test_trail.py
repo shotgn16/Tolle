@@ -52,7 +52,7 @@ def test_following_a_topic(monkeypatch):
         elif "naves-topical-bible/anxiety" in url:
             text = "Anxiety See CARE ; and a few more words"
         elif "naves-topical-bible/care" in url:
-            text = "Care: Psalm 37:5; Philippians 4:6; Jeremiah 17:7"
+            text = "Care WORLDLY: Romans 8:5; Romans 8:6; Romans 8:7; Romans 8:8; Psalm 37:5; Philippians 4:6. See CARNAL MINDEDNESS"
         elif "cross-reference" in url or "open-cross-ref" in url:
             text = "[6] Proverbs 16:3; Luke 12:22-29\n[7] John 14:27"
         return {"ok": bool(text), "text": text, "origin": "online", "at": None}
@@ -60,7 +60,7 @@ def test_following_a_topic(monkeypatch):
     way = trail.explore(None, "Asking about anxiety", settings.DEFAULT_SOURCES, "web", most=3, more=4)
     assert way["topics"] == ["anxiety", "care"]
     names = [r["display"] for r in way["refs"]]
-    assert names[:2] == ["Philippians 4:6-7", "1 Peter 5:7"] or names[0] == "Philippians 4:6-7"
+    assert names[:2] == ["Philippians 4:6-7", "1 Peter 5:7"] and not any("carnal" in u for u in asked)
     assert any("naves-topical-bible/care" in u for u in asked)
     assert len(way["related"]) == 4 and not {r["display"] for r in way["related"]} & set(names)
     closed = trail.explore(None, "anxiety", settings.DEFAULT_SOURCES, "web", fixed=parse_refs("Ruth 1:1-5"), closed=True)

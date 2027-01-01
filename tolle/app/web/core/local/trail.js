@@ -66,7 +66,7 @@ export function chooseRelated(ranked, main, more) {
 
 export function pointedTo(texts, topics) {
   for (const text of texts) {
-    const m = text.length < 1500 && text.match(/\b[Ss]ee\s+(?:[Aa]lso\s+)?([A-Z]{3,}(?: [A-Z]{3,})?)\b/);
+    const m = text.length < 1500 && !parseRefs(text, 1).length && text.match(/\b[Ss]ee\s+(?:[Aa]lso\s+)?([A-Z]{3,}(?: [A-Z]{3,})?)\b/);
     if (m && !topics.includes(m[1].toLowerCase())) return m[1].toLowerCase();
   }
   return null;
@@ -74,7 +74,7 @@ export function pointedTo(texts, topics) {
 
 export function fromPage(src, text) {
   const refs = parseRefs(text, 30);
-  return src.id === 'openbible_topics' ? refs.map((r, n) => [r, Math.max(1, 6 - n * 0.3)]) : refs.map((r) => [r, 1]);
+  return src.id === 'openbible_topics' ? refs.map((r, n) => [r, Math.max(1, 6 - n * 0.3)]) : refs.filter((r, i) => refs.findIndex((x) => x.book === r.book && x.chapter === r.chapter) === i).map((r) => [r, 1]);
 }
 
 /** { topics, refs: the passages to study, related: further passages to read } */
@@ -88,16 +88,17 @@ export async function explore(question, srcs, translation, progress = () => {}, 
     const out = [];
     for (const s of on) {
       if (s.scope !== 'topic') continue;
-      for (const t of words) { const tv = topicVars(t); const url = tv && pageUrl(s, tv); if (url) out.push([s, url]); }
+      for (const t of words) { const tv = topicVars(t); const url = tv && pageUrl(s, tv); if (url) out.push([s, url, t]); }
     }
-    return Promise.all(out.map(async ([s, url]) => [s, await readPage(url)]));
+    return Promise.all(out.map(async ([s, url, t]) => [s, await readPage(url), t]));
   };
+  const nearby = new Set(themes(withoutRefs(question || '')).slice(0, 2).flatMap((t) => t[1]));   // care, for anxiety, says less than anxiety itself
   if (topics.length) {
     progress(`Looking up ${topics.map((t) => `“${t}”`).join(', ')}…`);
     const pages = await topicPages(topics);
     const see = pointedTo(pages.filter(([, got]) => got.ok).map(([, got]) => got.text), topics);
-    if (see) { topics.push(see); pages.push(...await topicPages([see])); }          // "Anxiety: see CARE"
-    for (const [s, got] of pages) if (got.ok) groups.push(fromPage(s, got.text));
+    if (see) { topics.push(see); nearby.add(see); pages.push(...await topicPages([see])); }          // "Anxiety: see CARE"
+    for (const [s, got, word] of pages) if (got.ok) groups.push(fromPage(s, got.text).map(([r, p]) => [r, nearby.has(word) ? p / 2 : p]));
   }
   let ranked = rank(groups);
   const main = closed || fixed.length >= 3 ? fixed.slice(0, most) : ranked.slice(0, most);
