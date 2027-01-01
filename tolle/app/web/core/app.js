@@ -75,7 +75,10 @@ function parseHash() {
   return { path, query: Object.fromEntries(new URLSearchParams(qs || '')) };
 }
 
+let turn = 0;
 async function route() {
+  turn += 1;
+  const mine = turn;
   if (typeof cleanup === 'function') { try { cleanup(); } catch { /* ignore */ } }
   cleanup = null;
   closeMenu();
@@ -84,11 +87,19 @@ async function route() {
     const m = path.match(re);
     if (m) {
       document.querySelectorAll('#nav a, #tabbar a').forEach((a) => a.classList.toggle('active', a.dataset.route === name));
-      view.replaceChildren();
+      // Each screen gets a box of its own, so one that is still loading when you move on can't add to the next.
+      const box = h('div');
+      const opening = view.querySelector('.opening');
+      view.replaceChildren(...[opening, box].filter(Boolean));
+      if (opening) new MutationObserver((_, o) => { opening.remove(); o.disconnect(); }).observe(box, { childList: true });
       window.scrollTo(0, 0);
-      try { cleanup = await fn(view, m, query); } catch (e) {
+      try {
+        const done = await fn(box, m, query);
+        if (mine === turn) cleanup = done;
+        else if (typeof done === 'function') done();
+      } catch (e) {
         if (!(e instanceof ApiError && e.status === 401)) {
-          view.replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'Something went wrong'), h('p', {}, e.message)));
+          box.replaceChildren(h('div', { class: 'card' }, h('h2', {}, 'Something went wrong'), h('p', {}, e.message)));
         }
       }
       return;
@@ -307,7 +318,7 @@ async function start() {
   showShell(true);
   refreshChip();
   startLoops();
-  route();
+  route().then(() => performance.mark('tolle:open'));
   if (haWelcome) {
     haWelcome = false;
     toast(`Welcome, ${state.me.display_name || state.me.username}! This is your own ${BRAND.name} account – your studies, notes and settings are private to you.`, 'info', 9000);

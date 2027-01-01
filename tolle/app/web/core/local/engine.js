@@ -20,8 +20,8 @@ import { AIError, listModels, ONDEVICE_MODELS, PROVIDERS } from './ai.js';
 import { booksPayload, parseRefs } from './bible.js';
 import * as jobs from './jobs.js';
 import * as settings from './settings.js';
-import { FREE_USE, gather, preview, readPage } from './sources.js';
-import { exportAll, flush, fromB64, importAll, init as initStore, toB64 } from './store.js';
+import { FREE_USE, gather, preview, readPage, tidyCache } from './sources.js';
+import { exportAll, flush, fromB64, importAll, init as initStore, toB64, whenLoaded } from './store.js';
 
 const routes = [];
 const summaries = [];
@@ -159,21 +159,24 @@ async function unpackBackup(text, password) {
 }
 
 // ---------------------------------------------------------------- start-up
-const COLLECTIONS = ['jobs', 'settings', 'instructions', 'features', 'studies', 'entries', 'files', 'source_cache',
-  'calling_sessions', 'calling_messages', 'chat_threads', 'chat_messages', 'reading_sessions', 'app_sessions',
-  'offline_packs', 'offline_items', 'offline_versions', 'offline_log', 'folder'];
+const COLLECTIONS = ['jobs', 'settings', 'instructions', 'features', 'studies', 'entries',
+  'calling_sessions', 'calling_messages', 'chat_threads', 'chat_messages', 'reading_sessions', 'app_sessions'];
+// These grow with your library and aren't needed to show the first screen, so they're read just after it.
+const LATER = ['offline_packs', 'files', 'source_cache', 'offline_items', 'offline_versions', 'offline_log', 'folder'];
+// What can be answered before they are. Every other request waits for them.
+const EARLY = /^GET (health|auth\/status|me|features|settings|dashboard|notifications\/pending|ai\/jobs|ai\/ondevice-models|bible\/books|bible\/parse|devices)$/;
 
 export function start(featureDefs) {
   if (!ready) {
     ready = (async () => {
-      await initStore(COLLECTIONS);
+      await initStore(COLLECTIONS, LATER);
       jobs.recover();
       coreRoutes();
-      for (const f of featureDefs) {
-        if (!f.local) continue;
+      const here = featureDefs.filter((f) => f.local);
+      const mods = await Promise.all(here.map((f) => f.local()));
+      here.forEach((f, i) => {
         withLocal.add(f.id);
-        const mod = await f.local();
-        mod.register({
+        mods[i].register({
           route: (m, p, h) => engine.route(m, p, h, f.id),
           jobs: (k) => engine.jobs(k, f.id),
           summary: (fn) => engine.summary(fn, f.id),
@@ -183,7 +186,8 @@ export function start(featureDefs) {
           used: engine.used,
           enabled: engine.enabled,
         });
-      }
+      });
+      whenLoaded().then(tidyCache).catch((e) => console.error('Tolle: recent pages', e));
     })();
   }
   return ready;
@@ -194,6 +198,7 @@ export async function handle(method, path, body) {
   await ready;
   const [raw, qs = ''] = path.replace(/^\/?api\//, '').split('?');
   const query = Object.fromEntries(new URLSearchParams(qs));
+  if (!EARLY.test(`${method} ${raw}`)) await whenLoaded();
   for (const rt of routes) {
     if (rt.method !== method) continue;
     const m = raw.match(rt.re);

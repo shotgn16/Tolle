@@ -121,33 +121,55 @@ const cols = new Map();       // name -> { next, rows: Map(id -> record) }
 const dirty = new Set();
 let timer = null;
 // The offline library's index changes with every page downloaded, so it is saved every few seconds instead.
-const LAZY = new Set(['offline_items', 'offline_versions', 'files']);
+const LAZY = new Set(['offline_items', 'offline_versions', 'files', 'source_cache']);
 let lazyTimer = null;
 
-export async function init(names) {
+// Index files are compressed before they're encrypted. Older ones aren't; gzip's first two bytes tell them apart.
+const pack = async (json) => seal(await through(ENC.encode(json), new CompressionStream('gzip')));
+async function unpack(bytes) {
+  const plain = await open(bytes);
+  return JSON.parse(DEC.decode(plain[0] === 0x1f && plain[1] === 0x8b ? await through(plain, new DecompressionStream('gzip')) : plain));
+}
+
+const waiting = new Set();    // collections still being read
+let everything = Promise.resolve();
+/** Resolves when every collection is open. The large ones are read after the first screen, see init(). */
+export const whenLoaded = () => everything;
+export const loaded = () => !waiting.size;
+
+/** Read the collections in `names`, then the ones in `later` without waiting for them. */
+export async function init(names, later = []) {
   if (!globalThis.crypto?.subtle) {
     throw new Error('Tolle can only run on its own from a secure page (the phone and tablet apps, or https). Connect to a Tolle server instead.');
   }
   await loadKey();
-  await Promise.all(names.map(async (name) => {
+  later.forEach((name) => waiting.add(name));
+  const read = async (name) => {
     let bytes = await backend().read(`${name}.json`);
     // Closed between the two steps of replace(): the new copy is complete, the old one is gone.
     if (!bytes && NATIVE()) bytes = await backend().read(`${name}.json.new`);
     let data = { next: 1, rows: [] };
     if (bytes) {
-      try { data = JSON.parse(DEC.decode(await open(bytes))); } catch (e) {
+      try { data = await unpack(bytes); } catch (e) {
         // Keep the unreadable copy rather than overwrite it with an empty one.
         console.error(`Tolle: couldn't read ${name}`, e);
         await backend().write(`${name}.unreadable-${Date.now()}.json`, bytes).catch(() => {});
       }
     }
     cols.set(name, { next: data.next || 1, rows: new Map(data.rows.map((r) => [r.id, r])) });
-  }));
+    waiting.delete(name);
+  };
+  await Promise.all(names.map(read));
+  // One at a time and after a pause, so the first screen is drawn first.
+  everything = new Promise((r) => { setTimeout(r, 50); }).then(async () => { for (const name of later) await read(name); });
+  everything.catch(() => {});
   document.addEventListener('visibilitychange', () => { if (!onScreen()) flush(); });
   window.addEventListener('pagehide', () => flush());
 }
 
 function col(name) {
+  // Never answer from, or save over, a collection that hasn't been read yet.
+  if (waiting.has(name)) throw Object.assign(new Error('Tolle is still opening your library. Try again in a moment.'), { status: 503 });
   if (!cols.has(name)) cols.set(name, { next: 1, rows: new Map() });
   return cols.get(name);
 }
@@ -170,7 +192,7 @@ export function flush(lazyToo = true) {
     await Promise.all(names.map(async (name) => {
       const c = col(name);
       const json = JSON.stringify({ next: c.next, rows: [...c.rows.values()] });
-      try { await backend().replace(`${name}.json`, await seal(ENC.encode(json))); } catch (e) { dirty.add(name); throw e; }
+      try { await backend().replace(`${name}.json`, await pack(json)); } catch (e) { dirty.add(name); throw e; }
     }));
   };
   last = last.catch(() => {}).then(run);
@@ -222,17 +244,17 @@ export async function removeBlob(name) { await backend().remove(`files/${name}`)
 
 // ---------------------------------------------------------------- saved pages (compressed, one file each)
 const through = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
-/** Returns the size it takes up. */
-export async function saveText(name, text) {
+/** Returns the size it takes up. folder: offline (kept until you remove it) | cache (recent pages) */
+export async function saveText(name, text, folder = 'offline') {
   const bytes = await seal(await through(ENC.encode(text), new CompressionStream('gzip')));
-  await backend().write(`offline/${name}`, bytes);
+  await backend().write(`${folder}/${name}`, bytes);
   return bytes.length;
 }
-export async function loadText(name) {
-  const b = await backend().read(`offline/${name}`);
+export async function loadText(name, folder = 'offline') {
+  const b = await backend().read(`${folder}/${name}`);
   return b ? DEC.decode(await through(await open(b), new DecompressionStream('gzip'))) : null;
 }
-export async function removeText(name) { await backend().remove(`offline/${name}`); }
+export async function removeText(name, folder = 'offline') { await backend().remove(`${folder}/${name}`); }
 
 export const isNativeStorage = NATIVE;
 

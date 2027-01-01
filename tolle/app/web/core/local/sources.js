@@ -9,7 +9,7 @@ import * as offline from './offline.js';
 import { FILES } from './open-bibles.js';
 import SHARED from './shared.js';
 import { BY_VERSE, onlyVerses, PARSERS, pick } from './parsers.js';
-import { db } from './store.js';
+import { db, loadText, removeText, saveText } from './store.js';
 
 const CACHE_TTL = 30 * 86400 * 1000;
 const CACHE_MAX = 300;              // pages kept on the device
@@ -97,18 +97,47 @@ export function pageText(r, url) {
 }
 
 /** The recent copy of a page, if there is one that's still fresh. */
-export function cached(url) {
+// Each page's text is a file of its own (cache/…), like in the offline library; the list only says which there are.
+const textOf = async (hit) => hit.text ?? await loadText(hit.blob, 'cache').catch(() => null);
+const forget = (row) => { db.remove('source_cache', row.id); if (row.blob) removeText(row.blob, 'cache').catch(() => {}); };
+async function keep(url, ok, text, at) {
+  const blob = ok ? `${at.toString(36)}-${Math.random().toString(36).slice(2, 10)}` : null;
+  if (blob) await saveText(blob, text, 'cache');
+  db.all('source_cache', (r) => r.url === url).forEach(forget);
+  db.insert('source_cache', { url, fetched_at: at, ok: ok ? 1 : 0, blob });
+  const all = db.all('source_cache');
+  if (all.length > CACHE_MAX) all.sort((a, b) => a.fetched_at - b.fetched_at).slice(0, all.length - CACHE_MAX).forEach(forget);
+}
+/** Up to 0.9.5 the texts were in the list itself, which made Tolle slow to open. Move them out, a few at a time. */
+export async function tidyCache() {
+  for (const r of db.all('source_cache', (x) => x.text !== undefined)) {
+    if (r.ok && r.text) {
+      const blob = `${r.fetched_at.toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      await saveText(blob, r.text, 'cache');
+      if (!db.get('source_cache', r.id)) { removeText(blob, 'cache').catch(() => {}); continue; }      // replaced meanwhile
+      r.blob = blob;
+    }
+    if (!r.ok && !settled(r.text)) { forget(r); continue; }
+    delete r.text;
+    db.update('source_cache', r.id, {});
+  }
+}
+
+export async function cached(url) {
   const hit = db.all('source_cache', (r) => r.url === url)[0];
-  return hit?.ok && Date.now() - hit.fetched_at < CACHE_TTL ? { text: hit.text, at: hit.fetched_at / 1000 } : null;
+  if (!hit?.ok || Date.now() - hit.fetched_at >= CACHE_TTL) return null;
+  const text = await textOf(hit);
+  return text ? { text, at: hit.fetched_at / 1000 } : null;
 }
 
 /** { ok, text, origin: online | cache | none, at } */
 export async function fetchPage(url, force = false) {
   const out = (ok, text, origin, ms) => ({ ok, text, origin: ok ? origin : 'none', at: ms ? ms / 1000 : null });
   const hit = db.all('source_cache', (r) => r.url === url)[0];
+  const text0 = hit?.ok ? await textOf(hit) : null;
   // Only good pages and "not found" answers are kept; a page that couldn't be reached is tried again next time.
-  if (hit && !force && Date.now() - hit.fetched_at < CACHE_TTL && (hit.ok || settled(hit.text))) return out(!!hit.ok, hit.text || '', 'cache', hit.fetched_at);
-  const older = hit?.ok ? out(true, hit.text, 'cache', hit.fetched_at) : null;     // offline: an older copy is better than none
+  if (hit && !force && Date.now() - hit.fetched_at < CACHE_TTL && (hit.ok ? text0 : hit.text === undefined || settled(hit.text))) return out(!!hit.ok, text0 || '', 'cache', hit.fetched_at);
+  const older = text0 ? out(true, text0, 'cache', hit.fetched_at) : null;     // offline: an older copy is better than none
   if (navigator.onLine === false) return older || out(false, 'This device is offline.');
   let ok = false;
   let text = '';
@@ -118,10 +147,7 @@ export async function fetchPage(url, force = false) {
     if (!ok && r.status !== 200 && !settled(text)) return older || out(false, text);
   } catch (e) { return older || out(false, e.message); }
   const t = Date.now();
-  if (hit) db.update('source_cache', hit.id, { fetched_at: t, ok: ok ? 1 : 0, text });
-  else db.insert('source_cache', { url, fetched_at: t, ok: ok ? 1 : 0, text });
-  const all = db.all('source_cache');
-  if (all.length > CACHE_MAX) all.sort((a, b) => a.fetched_at - b.fetched_at).slice(0, all.length - CACHE_MAX).forEach((r) => db.remove('source_cache', r.id));
+  await keep(url, ok, text, t).catch((e) => console.error('Tolle: recent pages', e));      // no room, say: the page is still used
   return out(ok, text, 'online', t);
 }
 

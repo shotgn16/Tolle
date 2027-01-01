@@ -1,5 +1,6 @@
 # Installs the real Android app on an emulator and runs real models in it, online and in airplane mode.
 # A second emulator, with the newest Android, checks that downloads carry on while another app is open.
+# A third measures how long Tolle takes to open with a big library.
 # Run it by hand after changing the AI engines, how files are stored, or anything about working in the background: Actions → "Android emulator" → Run workflow.
 name: Android emulator
 
@@ -20,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [app, minimised]
+        test: [app, minimised, startup]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

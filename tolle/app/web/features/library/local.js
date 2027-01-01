@@ -7,7 +7,7 @@ import * as J from '../../core/local/jobs.js';
 import { levelGuide, sourcesBlock, transcribeImage } from '../../core/local/prompts.js';
 import * as settings from '../../core/local/settings.js';
 import { formatForPrompt, gather, sourceMeta } from '../../core/local/sources.js';
-import { db } from '../../core/local/store.js';
+import { db, whenLoaded } from '../../core/local/store.js';
 import * as S from '../../core/local/studies.js';
 
 const MAX_UPLOAD_MB = 50;
@@ -177,8 +177,8 @@ export function register(engine) {
     return parseRefs(text, 8).map((r) => ({ book: r.book, chapter: r.chapter, at: e.created_at, key: `note ${e.id}` }));
   }));
 
+  whenLoaded().then(S.moveOwnFiles).catch(() => {});
   engine.summary(() => {
-    S.moveOwnFiles();
     const all = db.all('studies', (s) => s.kind !== 'file');
     const counts = {};
     for (const s of all) counts[s.kind] = (counts[s.kind] || 0) + 1;

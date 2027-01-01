@@ -10,7 +10,7 @@ import { parseRefs } from './bible.js';
 import { adaptMessages, compact, systemBase } from './prompts.js';
 import { clean } from './repetition.js';
 import * as settings from './settings.js';
-import { db } from './store.js';
+import { db, loaded } from './store.js';
 import { options as phoneOptions } from '../local-models.js';
 
 const KINDS = {};
@@ -78,6 +78,7 @@ export function recover() {
   for (const j of db.all('jobs', (x) => x.status === 'queued' || x.status === 'running')) {
     set(j.id, { status: 'error', error: 'The app was closed before this finished. Please run it again.' });
   }
+  for (const j of db.all('jobs', (x) => x.client && x.status !== 'client')) db.update('jobs', j.id, { client: null });      // the whole request: large, and done with
   const old = now() - 14 * 86400;
   db.remove('jobs', (x) => x.created_at < old);
 }
@@ -131,7 +132,7 @@ function subject(j) {
   if (p.study_id) return (db.get('studies', Number(p.study_id))?.title || '').slice(0, 120);
   if (p.thread_id) return (db.get('chat_threads', Number(p.thread_id))?.title || '').slice(0, 120);
   if (p.session_id) return (db.get('calling_sessions', Number(p.session_id))?.title || '').slice(0, 120);
-  if (p.file_id) return (db.get('files', Number(p.file_id))?.filename || '').slice(0, 120);
+  if (p.file_id && loaded()) return (db.get('files', Number(p.file_id))?.filename || '').slice(0, 120);
   return '';
 }
 

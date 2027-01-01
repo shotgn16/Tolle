@@ -8,6 +8,9 @@ import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.OpenableColumns;
 import android.view.WindowManager;
 import androidx.activity.result.ActivityResult;
@@ -35,6 +38,44 @@ public class LocalAIPlugin extends Plugin {
     private volatile Engine engine;
     private volatile String loaded = "";
     private volatile String loadedId = "";
+    private final Handler clock = new Handler(Looper.getMainLooper());
+    private volatile boolean away;
+    private volatile boolean busy;
+    private volatile long lastUsed;
+
+    /**
+     * A model takes gigabytes of memory. Android closes the apps that use the most when you leave them, and Tolle then has
+     * to start all over when you come back. So while Tolle is away and the model has been idle for a minute, let go of it:
+     * it's loaded again for the next answer.
+     */
+    private final Runnable letGo = new Runnable() {
+        @Override
+        public void run() {
+            if (!away || engine == null) return;
+            if (!busy && SystemClock.elapsedRealtime() - lastUsed >= IDLE) {
+                ai.execute(() -> {
+                    if (away && SystemClock.elapsedRealtime() - lastUsed >= IDLE) unloadNow();
+                });
+            } else {
+                clock.postDelayed(this, 15000);
+            }
+        }
+    };
+
+    private static final long IDLE = 60000;
+
+    @Override
+    protected void handleOnStop() {
+        away = true;
+        clock.removeCallbacks(letGo);
+        clock.postDelayed(letGo, 15000);
+    }
+
+    @Override
+    protected void handleOnStart() {
+        away = false;
+        clock.removeCallbacks(letGo);
+    }
 
     @Override
     public void load() {
@@ -167,6 +208,7 @@ public class LocalAIPlugin extends Plugin {
     @PluginMethod
     public void loadModel(PluginCall call) {
         ai.execute(() -> {
+            lastUsed = SystemClock.elapsedRealtime();
             String id = call.getString("id", "");
             int context = call.getInt("contextSize", 4096);
             int threads = call.getInt("threads", 0) > 0 ? call.getInt("threads", 0) : threads();
@@ -191,6 +233,11 @@ public class LocalAIPlugin extends Plugin {
                 if (engine instanceof LlamaEngine) {
                     for (String k : new String[] { "template", "bos", "eos", "description" }) out.put(k, ((LlamaEngine) engine).info(k));
                 }
+                lastUsed = SystemClock.elapsedRealtime();
+                if (away) {                      // started for a task while Tolle is minimised
+                    clock.removeCallbacks(letGo);
+                    clock.postDelayed(letGo, 15000);
+                }
                 call.resolve(out);
             } catch (Exception | LinkageError e) {
                 engine = null;
@@ -209,6 +256,7 @@ public class LocalAIPlugin extends Plugin {
                 call.reject("No model is loaded.");
                 return;
             }
+            busy = true;
             keepAwake(true);
             try {
                 Engine.Request r = new Engine.Request();
@@ -230,6 +278,8 @@ public class LocalAIPlugin extends Plugin {
                 call.reject(ex.getMessage() == null ? "The model stopped unexpectedly." : ex.getMessage());
             } finally {
                 keepAwake(false);
+                busy = false;
+                lastUsed = SystemClock.elapsedRealtime();
             }
         });
     }
@@ -297,6 +347,7 @@ public class LocalAIPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
+        clock.removeCallbacksAndMessages(null);
         Engine e = engine;
         if (e != null) e.stop();
         ai.execute(this::unloadNow);

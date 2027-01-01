@@ -1,6 +1,6 @@
 // Studies, notes and uploaded files on the device (mirrors server/core/store.py).
 // Passage studies, insights and study plans are saved as studies too, so these helpers are shared.
-import { db, loadBlob, removeBlob, saveBlob } from './store.js';
+import { db, loadBlob, loaded, removeBlob, saveBlob } from './store.js';
 
 const now = () => Date.now() / 1000;      // seconds, like the server
 export const notFound = (what) => Object.assign(new Error(`${what} not found.`), { status: 404 });
@@ -51,7 +51,7 @@ export function studyDict(s, withCounts = true) {
     const entries = db.all('entries', (e) => e.study_id === s.id);
     d.entries = entries.length;
     d.ai_entries = entries.filter((e) => e.author === 'ai').length;
-    d.files = db.all('files', (f) => f.study_id === s.id).length;
+    if (loaded()) d.files = db.all('files', (f) => f.study_id === s.id).length;
   }
   return d;
 }

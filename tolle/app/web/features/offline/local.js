@@ -4,6 +4,7 @@
 import { hold, onScreen, release, sleep } from '../../core/background.js';
 import { BOOKS, BOOK_BY_NAME, normaliseBook, templateVars } from '../../core/local/bible.js';
 import { request } from '../../core/local/http.js';
+import { LS } from '../../core/api.js';
 import * as O from '../../core/local/offline.js';
 import * as openBibles from '../../core/local/open-bibles.js';
 import { PARSERS } from '../../core/local/parsers.js';
@@ -11,7 +12,7 @@ import * as robots from '../../core/local/robots.js';
 import * as settings from '../../core/local/settings.js';
 import SHARED from '../../core/local/shared.js';
 import { BIBLE_TEXT, cached, chapterRef, FREE_USE, HEADERS, pageText, pageUrl, topicVars } from '../../core/local/sources.js';
-import { db } from '../../core/local/store.js';
+import { db, loaded, whenLoaded } from '../../core/local/store.js';
 
 const X = SHARED.offline;
 const VERSES = Object.fromEntries(Object.entries(X.verses).map(([b, v]) => [b, v.split(' ').map(Number)]));
@@ -310,7 +311,7 @@ async function download(p) {
   } else {
     const rest = [];
     for (const x of todo) {                       // anything read in the last few weeks needn't be fetched again
-      const hit = cached(x[1]);
+      const hit = await cached(x[1]);
       if (hit && usable(x[0].parser, hit.text)) await O.saveNew(p.id, x[1], x[0], x[2], x[3], hit.text, '', hit.at);
       else rest.push(x);
     }
@@ -476,7 +477,14 @@ const dismiss = (book, yes = true) => {
 export function register(e) {
   engine = e;
   const r = e.route;
-  e.summary(() => ({ offline: { pending: O.updates(0).total } }));
+  // The home screen doesn't wait for the library to be read: it starts with the number from last time.
+  const PENDING = 'tolle.pending';
+  e.summary(() => {
+    if (!loaded()) return { offline: { pending: Number(LS.get(PENDING)) || 0 } };
+    const { total } = O.updates(0);
+    LS.set(PENDING, total ? String(total) : null);
+    return { offline: { pending: total } };
+  });
   r('GET', 'offline', () => ({ packs: packsOut(),
     new_sources: [...new Map(db.all('offline_packs').flatMap(newSources).map((s) => [s.id, s.name])).values()], suggestions: settings.get('offline.auto') !== 'off' ? often() : [], pending: O.updates(0).total,
     bytes: O.usedBytes(), limit: (parseFloat(settings.get('offline.max_mb')) || 0) * 1e6 }));
@@ -574,7 +582,9 @@ export function register(e) {
     if (e.enabled('offline') && Date.now() - ticked > 3600e3) { ticked = Date.now(); housekeeping(); }
     wake();
   };
-  setTimeout(tick, 4000);
-  setInterval(tick, 60000);
-  window.addEventListener('online', () => wake());
+  whenLoaded().then(() => {
+    setTimeout(tick, 4000);
+    setInterval(tick, 60000);
+    window.addEventListener('online', () => wake());
+  });
 }

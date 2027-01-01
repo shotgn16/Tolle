@@ -29,6 +29,12 @@ public class LocalAIPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelegat
         var task = UIBackgroundTaskIdentifier.invalid
         task = UIApplication.shared.beginBackgroundTask { UIApplication.shared.endBackgroundTask(task) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { UIApplication.shared.endBackgroundTask(task) }
+        // iOS closes the apps that use the most memory first, and Tolle would have to start all over. If no answer is being
+        // written (the screen is kept on for those), let go of the model: it's loaded again for the next answer.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            guard let self, UIApplication.shared.applicationState == .background, !UIApplication.shared.isIdleTimerDisabled else { return }
+            Task { await self.runner.unload() }
+        }
     }
 
     @objc private func returning() { runner.pause(false) }
