@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.6
+
+**Fixed**
+- **Tolle opens quickly again on phones**, also with a large offline library. The first screen no longer waits for the
+  whole library and all recent pages to be read. Since 0.9.5 this got slower with every question.
+- **Coming back to Tolle:** an AI model on the phone stayed in memory after you left, so Android closed Tolle to make room
+  and it had to start again. A model that has been idle for a minute is now released while you're away, and loaded again for
+  your next question.
+- Tolle could run out of memory and close while saving many recent pages or a large file.
+- Moving quickly between screens can no longer show two at once.
+
+**Please note**
+- On Android this installs over 0.9.5. Nothing is downloaded again. In the first minute after the update, Tolle
+  rearranges its recent pages in the background.
+- The first answer after a break takes a few seconds longer, while the model loads.
+
 ## 0.9.5
 
 **Follows a topic through Scripture**

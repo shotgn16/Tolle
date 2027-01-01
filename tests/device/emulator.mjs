@@ -101,6 +101,23 @@ await page.evaluate(() => { location.hash = '#/notes'; });
 await sleep(2500);
 await shot('3-offline-study');
 
+console.log('Letting go of the model');
+const memory = () => Math.round(Number((/TOTAL PSS:\s+(\d+)/.exec(adb('shell dumpsys meminfo io.github.shotgn16.tolle')) || [0, 0])[1]) / 1024);
+const pid = () => adb('shell pidof io.github.shotgn16.tolle').trim();
+await ask(models.at(-1));
+const [held, was] = [memory(), pid()];
+adb('shell input keyevent KEYCODE_HOME');
+await sleep(20000);
+const soon = memory();
+await sleep(80000);
+const later = memory();
+ok(later < held * 0.75, `a model that isn’t used is released while Tolle is away (${held} MB, ${soon} MB after 20 s, ${later} MB after 100 s)`);
+adb('shell am start -n io.github.shotgn16.tolle/.MainActivity');
+await sleep(3000);
+ok(pid() === was, 'Tolle itself is still running');
+const again = await ask(models.at(-1));
+ok(/paris/i.test(again.text || ''), `and the model is loaded again for the next answer: ${says(again)}`);
+
 console.log('Removing');
 const left = await inPage('for (const id of a) await m.remove(id); return (await m.installed()).length;', models);
 ok(left === 0, 'models are removed');

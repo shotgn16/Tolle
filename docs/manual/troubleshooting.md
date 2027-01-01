@@ -39,6 +39,7 @@
 | A study repeats itself | Tolle stops and cleans repetition automatically. If it keeps happening, see [Choosing an AI](ai.md#if-a-study-repeats-itself). |
 | A source shows ✗ "unavailable" | The site may be down or have changed. **Settings → Sources → Test** and edit its address ([how](study-sites.md)). |
 | Photos of handwritten notes aren't read | Choose a model that can read images (e.g. `gemma3:4b` in Ollama, or a cloud AI) and press **Transcribe with AI** on the file. |
+| The phone app is slow to open, or starts again each time you come back | Update to 0.9.6 or later. If it still starts again after a short while away, Android is closing it to make room: use a smaller AI model, or set the phone's battery setting for Tolle to **Unrestricted**. |
 | No notifications | Allow notifications on the device, check its **Notify** switch, and keep Tolle open or in the background. On phones, also allow notifications for the Tolle app in the phone's settings. |
 
 ## Phones and other computers can't connect
