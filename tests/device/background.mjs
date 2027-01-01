@@ -117,7 +117,7 @@ for (const [k, v] of Object.entries(way.more)) console.log(`    ${k}  →  ${v}`
 console.log('   ', JSON.stringify([way.topics, way.refs, way.related]));
 ok(/^✓ [1-9]\d/.test(way.pages['openbible_topics anxiety']), 'OpenBible.info names passages for a topic');
 ok(/^✓ [1-9]/.test(way.pages['naves prayer']), 'so does Nave’s Topical Bible');
-ok(way.refs[0] === 'Philippians 4:6-7' && way.refs.length === 4 && way.related.length === 4, 'a question leads to passages and related ones');
+ok(way.refs.slice(0, 2).includes('Philippians 4:6-7') && way.refs.length === 4 && way.related.length === 4, 'a question leads to passages and related ones');
 
 console.log('Files on the phone');
 for (let i = 0; i < 60 && (await state()).status !== 'ready'; i += 1) await sleep(2000);

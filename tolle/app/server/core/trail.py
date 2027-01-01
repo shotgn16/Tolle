@@ -70,13 +70,14 @@ THEMES = [
     ("justice", ["righteousness"], "justice injust unfair racis slave poor equal refugee", "Micah 6:8; Isaiah 1:16-17; Amos 5:21-24; James 2:1-9; Galatians 3:26-28"),
     ("government", ["rulers"], "government politic vote authorit", "Romans 13:1-7; 1 Peter 2:13-17; Mark 12:13-17; 1 Timothy 2:1-4; Daniel 3:16-18"),
     ("war", ["peace"], "war soldier militar violen", "Isaiah 2:2-4; Romans 12:17-21; Ecclesiastes 3:1-8; Matthew 5:9; James 4:1-3"),
+    ("parable", [], "parabl", "Matthew 13:10-17; Mark 4:10-20; Luke 15:1-32; 2 Samuel 12:1-7; Psalm 78:1-4"),
     ("leadership", ["elders"], "leader pastor elder deacon", "1 Timothy 3:1-13; Mark 10:42-45; 1 Peter 5:1-4; Exodus 18:13-26; Titus 1:5-9"),
 ]
 # A short word, or one ending in a full stop, must be the whole word: "sin" isn't "since", "rest." isn't "restaurant".
 PATTERNS = ["(?<![a-z])(?:" + "|".join(w.rstrip(".") if len(w) < 4 or w.endswith(".") else f"{w}[a-z]*" for w in t[2].split()) + ")(?![a-z])" for t in THEMES]
 _STEMS = [re.compile(p) for p in PATTERNS]
 # Words that say nothing about the subject of a question.
-COMMON = set("""asking asked real kind teaches will since wonder wondering happened cause causes become a able about after again all also always am an and another any anyone are around as ask at away be because been before being
+COMMON = set("""asking asked handle handling cope coping dealing real kind teaches will since wonder wondering happened cause causes become a able about after again all also always am an and another any anyone are around as ask at away be because been before being
 best belief believe believes better bible biblical book both but by can cannot christ christian christians come could day days deal did do does doing done down each
 even ever every everyone everything feel feeling feels felt find first for from get getting give go god going good got had happen happens has
 have having he help her here him his how i if in into is it its jesus just keep know last learn less let life like little live living long

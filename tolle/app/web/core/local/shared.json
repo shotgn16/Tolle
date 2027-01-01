@@ -1999,6 +1999,12 @@
    "Isaiah 2:2-4; Romans 12:17-21; Ecclesiastes 3:1-8; Matthew 5:9; James 4:1-3"
   ],
   [
+   "parable",
+   [],
+   "(?<![a-z])(?:parabl[a-z]*)(?![a-z])",
+   "Matthew 13:10-17; Mark 4:10-20; Luke 15:1-32; 2 Samuel 12:1-7; Psalm 78:1-4"
+  ],
+  [
    "leadership",
    [
     "elders"
@@ -2055,10 +2061,13 @@
   "christian",
   "christians",
   "come",
+  "cope",
+  "coping",
   "could",
   "day",
   "days",
   "deal",
+  "dealing",
   "did",
   "do",
   "does",
@@ -2088,6 +2097,8 @@
   "good",
   "got",
   "had",
+  "handle",
+  "handling",
   "happen",
   "happened",
   "happens",
