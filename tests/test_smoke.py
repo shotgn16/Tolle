@@ -18,7 +18,7 @@ H = {"X-Device-Id": "test-device"}
 
 
 def _wait(c, job_id, status=("done", "error", "client")):
-    for _ in range(50):
+    for _ in range(600):           # the lookups may have to wait for sites that don't answer
         j = c.get(f"/api/ai/jobs/{job_id}", headers=H).json()
         if j["status"] in status:
             return j
