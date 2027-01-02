@@ -22,9 +22,12 @@ Be careful and honest: separate what Scripture says clearly from interpretation,
                       group="Ask", help="How Tolle answers questions on the Ask screen.")
 
 
+FOLLOWS = "The question below may follow on from that. Work out what words such as “it”, “that” or “he” refer to, and build on what was said without repeating it. If it is about something new, answer it on its own."
+
+
 def ask(question: str, depth: str, refs: list[str], src: str, earlier: str = "",
         related: list[str] | None = None) -> str:
-    before = f"Earlier in this conversation:\n<EARLIER>\n{earlier}\n</EARLIER>\n\n" if earlier else ""
+    before = f"Earlier in this conversation:\n<EARLIER>\n{earlier}\n</EARLIER>\n\n{FOLLOWS}\n\n" if earlier else ""
     found = ", ".join(refs) if refs else "none found – use what you know of Scripture, with references"
     also = f"\nRelated passages: {', '.join(related)}" if related else ""
     return (f"{before}QUESTION: {question}\n\n{instructions.text('ask.guide')}\n\n{DEPTHS.get(depth, DEPTHS['quick'])}\n\n"

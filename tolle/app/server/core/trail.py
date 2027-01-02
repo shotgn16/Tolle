@@ -77,7 +77,8 @@ THEMES = [
 PATTERNS = ["(?<![a-z])(?:" + "|".join(w.rstrip(".") if len(w) < 4 or w.endswith(".") else f"{w}[a-z]*" for w in t[2].split()) + ")(?![a-z])" for t in THEMES]
 _STEMS = [re.compile(p) for p in PATTERNS]
 # Words that say nothing about the subject of a question.
-COMMON = set("""asking asked handle handling cope coping dealing real kind teaches will since wonder wondering happened cause causes become a able about after again all also always am an and another any anyone are around as ask at away be because been before being
+COMMON = set("""answer answers apply applies clarify continue describe detail details elaborate example examples expand explain explained explaining meant point points practical practically simple simpler simply summarise summarize
+asking asked handle handling cope coping dealing real kind teaches will since wonder wondering happened cause causes become a able about after again all also always am an and another any anyone are around as ask at away be because been before being
 best belief believe believes better bible biblical book both but by can cannot christ christian christians come could day days deal did do does doing done down each
 even ever every everyone everything feel feeling feels felt find first for from get getting give go god going good got had happen happens has
 have having he help her here him his how i if in into is it its jesus just keep know last learn less let life like little live living long
@@ -154,18 +155,26 @@ def choose_related(ranked: list[dict], main: list[dict], more: int) -> list[dict
 
 
 def explore(user_id: int | None, question: str, srcs: list[dict], translation: str, progress=lambda m: None,
-            fixed: list[dict] | None = None, guesses: list[dict] | None = None, most: int = 4, more: int = 4, closed: bool = False) -> dict:
+            fixed: list[dict] | None = None, guesses: list[dict] | None = None, most: int = 4, more: int = 4, closed: bool = False,
+            about: str = "", carried: list[dict] | None = None) -> dict:
     """{topics, refs: the passages to study, related: further passages to read}
 
     fixed    passages the person named: these come first
     guesses  passages an AI suggested
     closed   study only the passages named (related ones are still found)
+    about    the questions this one follows on from, and carried: the passages studied for them (core/thread.py)
     """
     topics = lookups(question)
+    new = bool(topics)                                         # it brings a subject of its own: the earlier one counts half
+    earlier = [] if re.search(CRISIS, (question or "").lower()) else [w for w in lookups(about) if w not in topics][:max(1, 3 - len(topics))]
+    topics += earlier
     on = [s for s in srcs if s.get("enabled")]
     groups = [[(r, 100) for r in fixed or []], [(r, 6 - n * 0.5) for n, r in enumerate((guesses or [])[:8])]]
     for t in themes(REF_RE.sub(" ", question or ""))[:2]:
         groups.append([(r, 5 - n * 0.5) for n, r in enumerate(parse_refs(t[3]))])
+    for t in themes(REF_RE.sub(" ", about or ""))[:1] if earlier else []:
+        groups.append([(r, (5 - n * 0.5) / (2 if new else 1)) for n, r in enumerate(parse_refs(t[3]))])
+    groups.append([(r, (6 - n * 0.5) / (2 if new else 1)) for n, r in enumerate((carried or [])[:6])])
 
     def topic_pages(words):
         out = []
@@ -179,7 +188,7 @@ def explore(user_id: int | None, question: str, srcs: list[dict], translation: s
             return list(zip(out, pool.map(lambda x: sources.read(x[1], user_id), out)))
 
     # A dictionary's other word for it (care, for anxiety) says less than the word itself.
-    nearby = {w for t in themes(REF_RE.sub(" ", question or ""))[:2] for w in t[1]}
+    nearby = {w for t in themes(REF_RE.sub(" ", question or ""))[:2] for w in t[1]} | (set(earlier) if new else set())
     if topics:
         progress("Looking up " + ", ".join(f"“{t}”" for t in topics) + "…")
         pages = topic_pages(topics)

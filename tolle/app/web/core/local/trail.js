@@ -78,11 +78,16 @@ export function fromPage(src, text) {
 }
 
 /** { topics, refs: the passages to study, related: further passages to read } */
-export async function explore(question, srcs, translation, progress = () => {}, { fixed = [], guesses = [], most = 4, more = 4, closed = false } = {}) {
+export async function explore(question, srcs, translation, progress = () => {}, { fixed = [], guesses = [], most = 4, more = 4, closed = false, about = '', carried = [] } = {}) {
   const topics = lookups(question);
+  const fresh = topics.length > 0;               // it brings a subject of its own: the earlier one counts half
+  const earlier = CRISIS.test((question || '').toLowerCase()) ? [] : lookups(about).filter((w) => !topics.includes(w)).slice(0, Math.max(1, 3 - topics.length));
+  topics.push(...earlier);
   const on = srcs.filter((s) => s.enabled);
   const groups = [fixed.map((r) => [r, 100]), guesses.slice(0, 8).map((r, n) => [r, 6 - n * 0.5])];
   for (const t of themes(withoutRefs(question || '')).slice(0, 2)) groups.push(parseRefs(t[3]).map((r, n) => [r, 5 - n * 0.5]));
+  for (const t of earlier.length ? themes(withoutRefs(about || '')).slice(0, 1) : []) groups.push(parseRefs(t[3]).map((r, n) => [r, (5 - n * 0.5) / (fresh ? 2 : 1)]));
+  groups.push(carried.slice(0, 6).map((r, n) => [r, (6 - n * 0.5) / (fresh ? 2 : 1)]));
 
   const topicPages = (words) => {
     const out = [];
@@ -93,6 +98,7 @@ export async function explore(question, srcs, translation, progress = () => {}, 
     return Promise.all(out.map(async ([s, url, t]) => [s, await readPage(url), t]));
   };
   const nearby = new Set(themes(withoutRefs(question || '')).slice(0, 2).flatMap((t) => t[1]));   // care, for anxiety, says less than anxiety itself
+  if (fresh) earlier.forEach((w) => nearby.add(w));
   if (topics.length) {
     progress(`Looking up ${topics.map((t) => `“${t}”`).join(', ')}…`);
     const pages = await topicPages(topics);

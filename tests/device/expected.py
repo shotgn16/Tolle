@@ -50,7 +50,11 @@ MINE = [("\n".join([_FILL, "On John 3:16 – God’s love is for the world.", _F
         for ref, topics in (("John 3:16-17", None), ("Romans 8", None), ("Genesis 1", ["birth"]), ("Genesis 1", None))]
 FREE_USE = json.loads((Path(__file__).resolve().parents[1] / "fixtures" / "free_use.json").read_text())
 
-from server.core import trail  # noqa: E402
+from server.core import thread, trail  # noqa: E402
+
+_J = {"q": "I’m anxious about my job", "a": "## Short\n\nGod cares.\nFor you.\n\n## More\n\nLong " + "part " * 900, "refs": ["Philippians 4:6-7", "Psalm 55:22"]}
+_R = {"q": "What does Romans 8:28 mean?", "a": "All things…", "refs": ["Romans 8:28"]}
+THREADS = [[q, t] for q in ["What about at night?", "Can you explain that more?", "Explain verses 31 to 35", "How should a church choose elders today?", "And Romans 5:8?", "Why did he say it’s so?", "I want to die"] for t in [[], [_J], [_J, _R], [_J, {**_R, "q": "Why?"}, _J, _R, _J, _J, _R, _J]]]
 
 TRAIL = ["What does the Bible say about anxiety in my life?", "I’m anxious about my job", "Why did Jesus speak in parables?", "Who was Moses’s wife?",
          "holy spirit", "What does Romans 8:28 mean?", "I want to die", "Was David afraid in Psalm 56?", "the restaurants since Tuesday", "", "work and rest"]
@@ -93,6 +97,7 @@ out = {
     "free_use": [[raw, ref, exact, text, source_parsers.only_verses(text, next(iter(parse_refs(ref)), None), exact)]
                  for raw, ref, exact in FREE_USE for text in [core_sources._extract_free_use(json.dumps(raw))]],
     "trail": [[q, trail.lookups(q), [t[0] for t in trail.themes(q)]] for q in TRAIL],
+    "threads": [[q, t, thread.follow(q, t), thread.recall(t, 2400), thread.recall(t, 12000)] for q, t in THREADS],
     "topic_page": [TOPIC_PAGE, core_sources._extract_topics(TOPIC_PAGE)],
     "ranked": [RANKED, [r["display"] for r in trail.rank(_groups)], [r["display"] for r in trail.choose_related(trail.rank(_groups), trail.rank(_groups)[:2], 2)]],
     "shared": [SHARED_IN, _shared(SHARED_IN, 9000)],

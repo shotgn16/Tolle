@@ -504,3 +504,8 @@ body:has(.select-bar:not([hidden])) #toasts { bottom: 120px; }
 /* Shown while the app starts */
 .opening { min-height: 80vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: var(--muted, #64748b); }
 .opening img { border-radius: 14px; }
+
+/* Ask: carry on with the last question */
+.ask-onward { display: flex; gap: 10px; align-items: center; min-height: 32px; font-size: .92rem; color: var(--muted); cursor: pointer; }
+.ask-onward input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--brand); }
+.ask-onward span { overflow-wrap: anywhere; }

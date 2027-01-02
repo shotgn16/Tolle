@@ -68,9 +68,13 @@ Type it in the **Ask anything** box on the home screen, or open **Ask** (a tab o
 Under the answer:
 
 - **Passages found**: tap one to read the chapter in the Bible reader.
-- **Ask a follow-up**: the next answer remembers the question and answer before it.
+- **Ask a follow-up**: the next answer knows what was said before, and Tolle looks up the same subject again. So "What about at night?" after a question about anxiety is still about anxiety, and "What about verse 29?" after Romans 8:28 is Romans 8:29. A question about something new starts afresh.
 - **Talk it through in Bible chat**: carry on as a conversation.
 - **Open in study notes**: every question is saved with your notes, and listed under **Your questions** on the Ask screen.
+
+To carry on from the **Ask** or home screen, tick **Follow on from…** above the button. It offers the question you asked last, for a day. Without it, a question there starts a new conversation.
+
+You can also ask about a passage study, insight or study plan: open it and use **Ask about this study** under the notes. The AI is given what the AI notes in that study say, not your own notes.
 
 Answers are tasks, so you can leave while one is being written. The way Tolle answers can be changed in **Settings → AI instructions → Ask – answering questions**.
 

@@ -16,13 +16,25 @@ const EXAMPLES = [
 const DEPTHS = [['quick', 'Quick answer'], ['thorough', 'Thorough']];
 
 /** "1 Corinthians 13:4-7" → a link that opens the chapter in the Bible reader. */
-function questionBox({ placeholder = 'Ask anything about the Bible or life…', autofocus = false, studyId = null, compact = false, value = '' } = {}) {
+export function questionBox({ placeholder = 'Ask anything about the Bible or life…', autofocus = false, studyId = null, compact = false, value = '' } = {}) {
   const input = h('textarea', { class: 'ask-input', placeholder, rows: compact ? 1 : 2, 'aria-label': 'Your question' }, value);
   let depth = 'quick';
   const depthPick = segmented(DEPTHS, depth, (v) => { depth = v; });
   const ai = aiControls();
   const btn = h('button', { class: 'primary ai-btn', type: 'submit' }, icon('ask', 17), studyId ? 'Ask' : 'Ask');
   const status = h('div');
+  // On the home screen and the Ask screen: carry on with the question you asked last, if that wasn't long ago.
+  const carry = h('div');
+  let last = null;
+  let onward = null;
+  if (!studyId) {
+    get('api/studies?kind=question').then(([s]) => {
+      if (!s || Date.now() / 1000 - s.updated_at > 86400) return;
+      last = s;
+      onward = h('input', { type: 'checkbox' });
+      carry.replaceChildren(h('label', { class: 'ask-onward' }, onward, h('span', {}, `Follow on from “${s.title.length > 60 ? `${s.title.slice(0, 57)}…` : s.title}”`)));
+    }).catch(() => {});
+  }
   const grow = () => { input.style.height = 'auto'; input.style.height = `${Math.min(input.scrollHeight, 220)}px`; };
   input.addEventListener('input', grow);
   input.addEventListener('keydown', (e) => {
@@ -34,19 +46,20 @@ function questionBox({ placeholder = 'Ask anything about the Bible or life…', 
       e.preventDefault();
       const question = input.value.trim();
       if (!question) { input.focus(); return; }
+      const follows = studyId || (onward?.checked ? last.id : null);
       btn.disabled = true;
       const box = progressBox();
       status.replaceChildren(h('div', { class: 'ask-pending' }, h('p', { class: 'ask-q' }, question), box,
         h('p', { class: 'hint' }, 'You can leave this screen – the answer will be in Tasks and your study notes when it’s ready.')));
       try {
-        const job = await runJob('ask', { question, depth, ...(studyId ? { study_id: studyId } : {}), ...ai.value() }, (m) => box.set(m));
+        const job = await runJob('ask', { question, depth, ...(follows ? { study_id: follows } : {}), ...ai.value() }, (m) => box.set(m));
         input.value = ''; grow();
         const target = `#/ask/${job.result.study_id}`;
         if (location.hash === target) window.dispatchEvent(new HashChangeEvent('hashchange')); else location.hash = target;
       } catch (err) { errToast(err); status.replaceChildren(); }
       btn.disabled = false;
     },
-  }, input, h('div', { class: 'ask-row' }, depthPick, btn), h('details', { class: 'extra' }, h('summary', {}, 'Model'), ai), status);
+  }, input, carry, h('div', { class: 'ask-row' }, depthPick, btn), h('details', { class: 'extra' }, h('summary', {}, 'Model'), ai), status);
   form.set = (text) => { input.value = text; grow(); input.focus(); };
   if (autofocus) setTimeout(() => input.focus(), 50);
   return form;
@@ -102,6 +115,7 @@ async function thread(view, id) {
   }, icon('chat', 15), 'Talk it through in Bible chat');
   mount(view,
     backLink('#/ask', 'Ask'),
+    s.kind === 'question' ? null : h('h1', {}, h('a', { href: `#/study/${id}` }, s.title)),
     ...items,
     unanswered ? h('p', { class: 'hint' }, 'This question doesn’t have an answer yet – it may still be in Tasks, or ask it again below.') : null,
     refs.size ? h('div', { class: 'ask-refs' }, h('span', { class: 'muted' }, 'Passages found:'), ...[...refs].map(passageLink)) : null,

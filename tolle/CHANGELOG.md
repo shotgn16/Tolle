@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.9.7
+
+**Follow-up questions**
+- **Ask** now keeps to the subject. Before, the AI was shown the last questions and answers, but Tolle looked up passages
+  for the new question alone. Now "What about at night?" after a question about anxiety looks up anxiety again, and
+  "What about verse 29?" after Romans 8:28 reads Romans 8:29.
+- It remembers up to six questions back: the last answer in full where it fits, and the gist of those before it.
+- A question about something new still starts afresh.
+- **Follow on from…** on the home and Ask screens carries on with the question you asked last.
+- **Ask about this study**: ask questions under a passage study, insight or study plan, and the answer knows what it says.
+
+**Please note**
+- On Android this installs over 0.9.6.
+- An AI on your phone can only hold a short part of the conversation, so very long answers are shortened for it.
+
 ## 0.9.6
 
 **Fixed**

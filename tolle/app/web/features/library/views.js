@@ -5,6 +5,8 @@ import {
   runWithProgress, segmented, studyListItem, toast, fmtDay, mount, backLink, studyList, sectionTitle } from '../../core/ui.js';
 
 import { count, confirmMany, each, picker, pickList, removeStudy, STUDY_NOUNS, studyActions } from '../../core/select.js';
+import { activeFeatures } from '../../core/registry.js';
+import { questionBox } from '../ask/views.js';
 import * as uploads from '../../core/uploads.js';
 import { downloadAll, downloadStudy } from '../../core/export.js';
 
@@ -203,6 +205,8 @@ export async function renderStudy(view, id) {
     s.entries.length ? h('div', {}, els.slice(0, s.entries.length)) : h('div', { class: 'empty' }, 'No notes yet. Add your own note or upload files.'),
     s.files.length ? h('div', { style: { marginTop: '22px' } }, h('h2', {}, 'Files'), els.slice(s.entries.length)) : null,
     sel.bar,
+    activeFeatures().some((f) => f.id === 'ask') && s.entries.some((e) => e.author === 'ai' && e.type !== 'transcription')
+      ? h('div', {}, h('h2', { style: { marginTop: '26px' } }, 'Ask about this study'), questionBox({ studyId: id, compact: true, placeholder: 'Ask a follow-up…' })) : null,
     work,
     h('div', { style: { marginTop: '26px' }, class: 'grid two' },
       analyzePanel,
